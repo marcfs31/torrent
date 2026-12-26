@@ -9,6 +9,10 @@ add_dependencies(engine_tests torrent_cli)
 catch_discover_tests(engine_tests PROPERTIES TIMEOUT 90)
 
 if(TORRENT_BUILD_GUI)
+    add_executable(gui_tests gui_test.cpp)
+    target_link_libraries(gui_tests PRIVATE torrent_gui Catch2::Catch2)
+    catch_discover_tests(gui_tests PROPERTIES TIMEOUT 60)
+
     add_test(NAME "desktop app opens its window" COMMAND torrent_desktop --smoke-test)
     set_tests_properties("desktop app opens its window" PROPERTIES TIMEOUT 60)
     if(UNIX AND NOT APPLE)

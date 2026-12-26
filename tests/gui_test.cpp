@@ -1,0 +1,417 @@
+#include "gui/add_dialog.h"
+#include "gui/details_panel.h"
+#include "gui/file_tree.h"
+#include "gui/format.h"
+#include "gui/main_window.h"
+#include "gui/sample_backend.h"
+#include "gui/service_backend.h"
+#include "gui/settings_dialog.h"
+#include "gui/torrent_model.h"
+#include "protocol/json.h"
+#include "protocol/location.h"
+
+#include <catch2/catch_session.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <QAction>
+#include <QApplication>
+#include <QCheckBox>
+#include <QDeadlineTimer>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QLineEdit>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QSettings>
+#include <QSpinBox>
+#include <QTemporaryDir>
+#include <QTreeView>
+
+#include <algorithm>
+#include <functional>
+
+using namespace torrent::gui;
+
+int main(int argc, char** argv) {
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+    const QApplication app(argc, argv);
+    QApplication::setApplicationName("torrent-tests");
+    QApplication::setOrganizationName("torrent-tests");
+    // Keeps the tests away from the settings of the person running them.
+    const QTemporaryDir settings;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    return Catch::Session().run(argc, argv);
+}
+
+namespace {
+
+const QString magnet = "magnet:?xt=urn:btih:0123456789012345678901234567890123456789&dn=Sample";
+
+Torrent make_torrent(const QString& id, State state = State::downloading) {
+    Torrent torrent;
+    torrent.id = id;
+    torrent.name = "Name of " + id;
+    torrent.state = state;
+    return torrent;
+}
+
+QAction* action(const MainWindow& window, const QString& text) {
+    const auto actions = window.findChildren<QAction*>();
+    const auto found = std::find_if(actions.begin(), actions.end(),
+                                    [&](const QAction* a) { return a->iconText() == text; });
+    REQUIRE(found != actions.end());
+    return *found;
+}
+
+// The window with the sample torrents, and the parts of it that tests use.
+struct Fixture {
+    SampleBackend backend;
+    MainWindow window{backend};
+    QTreeView* list = window.findChild<QTreeView*>("torrents");
+
+    Fixture() {
+        backend.set_connected(true);
+        window.show();
+    }
+
+    void select(const QString& name) const {
+        const auto found = list->model()->match(list->model()->index(0, 0), Qt::DisplayRole, name);
+        REQUIRE(found.size() == 1);
+        list->setCurrentIndex(found.first());
+    }
+
+    [[nodiscard]] Torrent torrent(const QString& name) const {
+        for (const Torrent& torrent : backend.torrents()) {
+            if (torrent.name == name) {
+                return torrent;
+            }
+        }
+        return {};
+    }
+};
+
+// Answers like the background service, with one torrent that has two files.
+class FakeService {
+public:
+    FakeService() {
+        torrent_.id = "a";
+        torrent_.name = "From the service";
+        settings_.download_folder = "/downloads";
+        REQUIRE(server_.listen(torrent::socket_name(folder_.path())));
+        QObject::connect(&server_, &QLocalServer::newConnection, &server_, [this] {
+            socket_ = server_.nextPendingConnection();
+            QObject::connect(socket_, &QLocalSocket::readyRead, socket_, [this] {
+                while (socket_->canReadLine()) {
+                    answer(QJsonDocument::fromJson(socket_->readLine()).object());
+                }
+            });
+        });
+    }
+
+    [[nodiscard]] torrent::Client::Options options() const {
+        return {.start_service = false, .data_folder = folder_.path()};
+    }
+    void send(const QJsonObject& message) const {
+        socket_->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
+    }
+    void drop() const { socket_->abort(); }
+
+    QString refuse; // a method that fails
+    QJsonObject last_wanted;
+    bool hold_wanted = false; // do not answer set_wanted_files
+
+private:
+    void answer(const QJsonObject& request) {
+        const QString method = request.value("method").toString();
+        if (method == refuse) {
+            send({{"id", request.value("id")},
+                  {"error", QJsonObject{{"code", "failed"}, {"message", "Refused."}}}});
+            return;
+        }
+        QJsonObject result;
+        if (method == "hello") {
+            torrent::api::ServiceInfo info;
+            info.protocol = torrent::api::protocol_version;
+            result = to_json(info);
+        } else if (method == "settings") {
+            result = to_json(settings_);
+        } else if (method == "subscribe") {
+            result = {{"torrents", torrent::api::list_to_json(QList<Torrent>{torrent_})}};
+        } else if (method == "files") {
+            const QList<File> files = {{.path = "x", .size = 1},
+                                       {.index = 1, .path = "y", .size = 1}};
+            result = {{"files", torrent::api::list_to_json(files)}};
+        } else if (method == "peers") {
+            result = {{"peers", QJsonArray()}};
+        } else if (method == "set_wanted_files") {
+            last_wanted = request.value("params").toObject();
+            if (hold_wanted) {
+                return;
+            }
+        }
+        send({{"id", request.value("id")}, {"result", result}});
+    }
+
+    QTemporaryDir folder_;
+    QLocalServer server_;
+    QLocalSocket* socket_ = nullptr;
+    Torrent torrent_;
+    Settings settings_;
+};
+
+bool wait_for(const std::function<bool()>& done) {
+    const QDeadlineTimer deadline(5000);
+    while (!done() && !deadline.hasExpired()) {
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    return done();
+}
+
+} // namespace
+
+TEST_CASE("formats numbers for the list") {
+    CHECK(rate_text(0).isEmpty());
+    CHECK(rate_text(1536) == "1.5 KiB/s");
+    CHECK(percent_text(0.99999) == "99.9%");
+    CHECK(percent_text(1) == "100.0%");
+    CHECK(duration_text(-1).isEmpty());
+    CHECK(duration_text(59) == "59 s");
+    CHECK(duration_text(3700) == "1 h 1 min");
+    CHECK(duration_text(90000) == "1 d 1 h");
+    CHECK(is_magnet("MAGNET:?xt=1"));
+    CHECK_FALSE(is_magnet("http://example.com"));
+}
+
+TEST_CASE("list updates keep rows in place") {
+    TorrentModel model;
+    model.set_torrents({make_torrent("a"), make_torrent("b"), make_torrent("c")});
+    const QPersistentModelIndex c = model.index(2, 0);
+    Torrent changed = make_torrent("c");
+    changed.progress = 0.5;
+
+    model.set_torrents({changed, make_torrent("d"), make_torrent("b")});
+
+    REQUIRE(model.rowCount() == 3);
+    REQUIRE(c.isValid());
+    CHECK(c.data() == "Name of c");
+    CHECK(c.data(TorrentModel::progress_role).toDouble() == 0.5);
+    CHECK(model.at(2).id == "d");
+    CHECK(model.find("a") == nullptr);
+}
+
+TEST_CASE("names in the list cannot disguise themselves") {
+    TorrentModel model;
+    Torrent hostile = make_torrent("a");
+    hostile.name = QString("<img src=x>song") + QChar(0x202E) + "3pm.exe";
+    model.set_torrents({hostile});
+    CHECK(model.index(0, 0).data() == "<img src=x>song?3pm.exe");
+    CHECK(model.index(0, 0).data(Qt::ToolTipRole) == "&lt;img src=x&gt;song?3pm.exe");
+}
+
+TEST_CASE("sorts sizes as numbers and filters by state and text") {
+    TorrentModel model;
+    Torrent small = make_torrent("small", State::paused);
+    small.total_bytes = 900;
+    Torrent large = make_torrent("large");
+    large.total_bytes = 5'000'000;
+    model.set_torrents({large, small});
+    TorrentFilterModel shown(model);
+
+    shown.sort(TorrentModel::size);
+    CHECK(shown.index(0, 0).data() == "Name of small");
+    shown.set_filter(Filter::paused);
+    CHECK(shown.rowCount() == 1);
+    shown.set_filter(Filter::all);
+    shown.set_search("LARGE");
+    REQUIRE(shown.rowCount() == 1);
+    CHECK(shown.index(0, 0).data() == "Name of large");
+}
+
+TEST_CASE("file tree groups files and reports choices once") {
+    FileTree tree(FileTree::Mode::choose);
+    tree.set_files({{.path = "dir/a", .size = 1024},
+                    {.index = 1, .path = "dir/b", .size = 1024},
+                    {.index = 2, .path = "c", .size = 10}});
+    QList<QList<int>> reports;
+    QObject::connect(&tree, &FileTree::wanted_changed, &tree,
+                     [&](const QList<int>& files) { reports << files; });
+    REQUIRE(tree.topLevelItemCount() == 2);
+    CHECK(tree.topLevelItem(0)->text(1) == "2.0 KiB");
+
+    tree.topLevelItem(0)->setCheckState(0, Qt::Unchecked);
+    QApplication::processEvents();
+
+    CHECK(reports == QList<QList<int>>{{2}});
+    CHECK(tree.wanted() == QList<int>{2});
+    CHECK(tree.wanted_bytes() == 10);
+}
+
+TEST_CASE("file tree shows changes made elsewhere without reporting them") {
+    FileTree tree(FileTree::Mode::follow);
+    QList<File> files = {{.path = "a", .size = 10}, {.index = 1, .path = "b", .size = 10}};
+    tree.set_files(files);
+    int reports = 0;
+    QObject::connect(&tree, &FileTree::wanted_changed, &tree, [&] { ++reports; });
+    files[1].wanted = false;
+    files[0].done_bytes = 5;
+    tree.set_files(files);
+    QApplication::processEvents();
+    CHECK(tree.wanted() == QList<int>{0});
+    CHECK(tree.topLevelItem(0)->text(2) == "50.0%");
+    CHECK(reports == 0);
+}
+
+TEST_CASE("add dialog lets you choose files from a .torrent file") {
+    SampleBackend backend;
+    AddDialog dialog(backend, "/tmp/sample.torrent");
+    auto* const add = dialog.findChild<QPushButton*>("add");
+    CHECK_FALSE(add->isEnabled());
+    QApplication::processEvents();
+    REQUIRE(add->isEnabled());
+
+    auto* const files = dialog.findChild<FileTree*>();
+    files->set_all_wanted(false);
+    QApplication::processEvents();
+    CHECK_FALSE(add->isEnabled());
+    files->topLevelItem(0)->child(0)->setCheckState(0, Qt::Checked);
+    QApplication::processEvents();
+    CHECK(add->isEnabled());
+    CHECK(dialog.request().wanted_files == QList<int>{0, 1});
+}
+
+TEST_CASE("add dialog accepts a magnet link before its files are known") {
+    SampleBackend backend;
+    const AddDialog dialog(backend, magnet);
+    CHECK(dialog.findChild<QPushButton*>("add")->isEnabled());
+    CHECK(dialog.request().source == magnet);
+    CHECK_FALSE(dialog.request().wanted_files.has_value());
+}
+
+TEST_CASE("add dialog explains a source it cannot read") {
+    SampleBackend backend;
+    const AddDialog dialog(backend, "notes.txt");
+    QApplication::processEvents();
+    CHECK_FALSE(dialog.findChild<QPushButton*>("add")->isEnabled());
+    CHECK(dialog.findChild<QLabel*>("message")->text().contains("not a magnet link"));
+}
+
+TEST_CASE("settings dialog returns what was entered") {
+    Settings before;
+    before.download_folder = "/downloads";
+    before.upload_limit = 50'000; // not a whole number of KiB
+    const SettingsDialog dialog(before, Theme::dark);
+    CHECK(dialog.settings() == before);
+    CHECK(dialog.theme() == Theme::dark);
+    dialog.findChild<QSpinBox*>("downloadLimit")->setValue(2000);
+    CHECK(dialog.settings().download_limit == 2000 * 1024);
+}
+
+TEST_CASE("window pauses and resumes the selected torrent") {
+    const Fixture f;
+    f.select("Open Movies");
+    CHECK_FALSE(action(f.window, "Resume")->isEnabled());
+    action(f.window, "Pause")->trigger();
+    CHECK(f.torrent("Open Movies").state == State::paused);
+    CHECK_FALSE(action(f.window, "Pause")->isEnabled());
+    action(f.window, "Resume")->trigger();
+    CHECK(f.torrent("Open Movies").state == State::downloading);
+}
+
+TEST_CASE("window shows details and changes wanted files") {
+    const Fixture f;
+    f.select("Open Movies");
+    auto* const details = f.window.findChild<DetailsPanel*>();
+    CHECK(details->findChild<QLabel*>("detailName")->text() == "Open Movies");
+    auto* const files = details->findChild<FileTree*>();
+    REQUIRE(files->file_count() == 6);
+    files->topLevelItem(0)->child(2)->setCheckState(0, Qt::Unchecked);
+    QApplication::processEvents();
+    CHECK_FALSE(f.backend.files(f.torrent("Open Movies").id).at(4).wanted);
+}
+
+TEST_CASE("window asks before it removes, and keeps files by default") {
+    const Fixture f;
+    f.select("Open Movies");
+    action(f.window, "Remove")->trigger();
+    auto* const box = f.window.findChild<QMessageBox*>("removeBox");
+    REQUIRE(box != nullptr);
+    CHECK_FALSE(box->checkBox()->isChecked());
+    CHECK(f.backend.torrents().size() == 6);
+    const auto buttons = box->buttons();
+    const auto remove = std::find_if(buttons.begin(), buttons.end(), [&](QAbstractButton* button) {
+        return box->buttonRole(button) == QMessageBox::AcceptRole;
+    });
+    (*remove)->click();
+    CHECK(f.backend.torrents().size() == 5);
+}
+
+TEST_CASE("window adds a torrent from the dialog") {
+    Fixture f;
+    f.window.open_add_dialog(magnet);
+    f.window.findChild<AddDialog*>()->accept();
+    CHECK(f.torrent("Sample").state == State::downloading);
+    CHECK(f.list->model()->rowCount() == 7);
+}
+
+TEST_CASE("window says when nothing matches and when it is not connected") {
+    Fixture f;
+    auto* const title = f.window.findChild<QLabel*>("emptyState");
+    CHECK_FALSE(title->isVisible());
+    f.window.findChild<QLineEdit*>("search")->setText("no such name");
+    CHECK(title->isVisible());
+    CHECK(title->text() == "Nothing to show");
+    f.backend.set_connected(false);
+    CHECK(title->text() == "Not connected");
+    CHECK_FALSE(action(f.window, "Add")->isEnabled());
+}
+
+TEST_CASE("window follows the background service") {
+    FakeService service;
+    ServiceBackend backend(service.options(), nullptr);
+    MainWindow window(backend);
+    window.show();
+    backend.start();
+    auto* const list = window.findChild<QTreeView*>("torrents");
+    REQUIRE(wait_for([&] { return list->model()->rowCount() == 1; }));
+    CHECK(backend.settings().download_folder == "/downloads");
+
+    SECTION("shows files, and keeps a choice until the service has saved it") {
+        list->setCurrentIndex(list->model()->index(0, 0));
+        auto* const files = window.findChild<DetailsPanel*>()->findChild<FileTree*>();
+        REQUIRE(wait_for([&] { return files->file_count() == 2; }));
+        service.hold_wanted = true;
+        files->topLevelItem(0)->setCheckState(0, Qt::Unchecked);
+        REQUIRE(wait_for([&] { return !service.last_wanted.isEmpty(); }));
+        CHECK(service.last_wanted.value("wanted_files").toArray() == QJsonArray{1});
+        // The next list still has the old choice, and must not undo the new one.
+        const QDeadlineTimer later(1500);
+        wait_for([&] { return later.hasExpired(); });
+        CHECK(files->wanted() == QList<int>{1});
+    }
+    SECTION("removes a torrent that was removed elsewhere") {
+        service.send(
+            {{"event", "torrents_removed"}, {"data", QJsonObject{{"ids", QJsonArray{"a"}}}}});
+        CHECK(wait_for([&] { return list->model()->rowCount() == 0; }));
+    }
+    SECTION("explains an action that failed") {
+        QString message;
+        QObject::connect(&backend, &Backend::failed, &window,
+                         [&](const QString& text) { message = text; });
+        service.refuse = "pause";
+        backend.pause({"a"});
+        CHECK(wait_for([&] { return message == "Refused."; }));
+    }
+    SECTION("can reconnect after losing the service") {
+        service.drop();
+        REQUIRE(wait_for([&] { return !backend.is_connected(); }));
+        CHECK(list->model()->rowCount() == 0);
+        CHECK(window.findChild<QLabel*>("emptyState")->text() == "Not connected");
+        backend.start();
+        CHECK(wait_for([&] { return list->model()->rowCount() == 1; }));
+    }
+}
