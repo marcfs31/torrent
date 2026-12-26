@@ -34,11 +34,18 @@ if(TORRENT_SANITIZE)
     target_link_options(torrent_options INTERFACE -fsanitize=address,undefined)
 endif()
 
+# All programs go in one folder, because the clients look for the service next to themselves.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
+
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Network)
+qt_standard_project_setup()
+
 add_subdirectory(src/engine)
+add_subdirectory(src/protocol)
+add_subdirectory(src/client)
 add_subdirectory(src/cli)
 if(TORRENT_BUILD_GUI)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
-    qt_standard_project_setup()
     add_subdirectory(src/gui)
 endif()
 if(TORRENT_BUILD_TESTS)
