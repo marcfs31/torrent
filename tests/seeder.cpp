@@ -70,8 +70,7 @@ lt::session_params local_only() {
 
 } // namespace
 
-Seeder::Seeder(const std::map<std::string, std::string>& files, lt::create_flags_t flags)
-    : session_(local_only()) {
+Seeder::Seeder(const Files& files, lt::create_flags_t flags) : session_(local_only()) {
     std::vector<lt::create_file_entry> entries;
     for (const auto& [name, content] : files) {
         const std::string inside = "sample/" + name;

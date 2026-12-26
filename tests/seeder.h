@@ -27,12 +27,14 @@ std::string utf8(const std::filesystem::path& path);
 // Repeatable bytes that do not compress or repeat between pieces.
 std::string sample_data(std::size_t size);
 
+// Path inside the torrent, and content.
+using Files = std::map<std::string, std::string>;
+
 // A peer on this computer that shares files, so that tests never use the internet.
 class Seeder {
 public:
-    // Shares `files` (path inside the torrent, content) as a torrent called "sample".
-    explicit Seeder(const std::map<std::string, std::string>& files,
-                    libtorrent::create_flags_t flags = {});
+    // Shares `files` as a torrent called "sample".
+    explicit Seeder(const Files& files, libtorrent::create_flags_t flags = {});
 
     [[nodiscard]] std::string address() const;
     [[nodiscard]] std::string magnet() const { return magnet_; }

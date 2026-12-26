@@ -24,7 +24,7 @@ bool run_cli(const std::vector<std::string>& arguments) {
 
 TEST_CASE("the command line downloads a magnet link and verifies it") {
     const std::string content = sample_data(300'000);
-    const Seeder seeder({{"file.bin", content}});
+    const Seeder seeder(Files{{"file.bin", content}});
     const TempFolder folder;
 
     CHECK(run_cli({"get", "--no-discovery", "--verify", "-o", utf8(folder.path()), "--peer",

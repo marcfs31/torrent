@@ -47,7 +47,7 @@ TEST_CASE("downloads from another peer") {
                                 libtorrent::create_torrent::v2_only);
     const bool use_magnet = GENERATE(true, false);
     const std::string large = sample_data(700'000);
-    const Seeder seeder({{"large.bin", large}, {"folder/ünïcode.txt", "hello"}}, flags);
+    const Seeder seeder(Files{{"large.bin", large}, {"folder/ünïcode.txt", "hello"}}, flags);
     const TempFolder folder;
 
     {
@@ -67,7 +67,7 @@ TEST_CASE("downloads from another peer") {
 
 TEST_CASE("a recheck finds damaged files and the next run repairs them") {
     const std::string content = sample_data(300'000);
-    const Seeder seeder({{"file.bin", content}});
+    const Seeder seeder(Files{{"file.bin", content}});
     const TempFolder folder;
     const auto file = folder.path() / "sample" / "file.bin";
     const torrent::AddOptions options{folder.path(), {seeder.address()}};
@@ -94,7 +94,7 @@ TEST_CASE("a recheck finds damaged files and the next run repairs them") {
 
 TEST_CASE("continues from files that are already there") {
     const std::string content = sample_data(300'000);
-    const Seeder seeder({{"file.bin", content}});
+    const Seeder seeder(Files{{"file.bin", content}});
     const TempFolder folder;
     write_file(folder.path() / "sample" / "file.bin", content);
 
@@ -141,7 +141,7 @@ TEST_CASE("explains sources it cannot use") {
 TEST_CASE("rejects bad peer addresses") {
     const std::string peer = GENERATE("127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000",
                                       "127.0.0.1:12x", "example.com:80", ":80", "");
-    const Seeder seeder({{"file.bin", "hello"}});
+    const Seeder seeder(Files{{"file.bin", "hello"}});
     const TempFolder folder;
     Engine engine(local);
     CHECK_THROWS_AS(engine.add(seeder.torrent_file(), {folder.path(), {peer}}), EngineError);
