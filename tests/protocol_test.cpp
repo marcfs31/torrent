@@ -1,9 +1,11 @@
 #include "cli/manage.h"
 #include "protocol/json.h"
+#include "protocol/location.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <QDir>
 #include <QJsonDocument>
 
 #include <stdexcept>
@@ -77,4 +79,12 @@ TEST_CASE("reads speeds") {
     const std::string bad = GENERATE("", "-1", "fast", "5G", "9999999M", "nan", "1K2");
     INFO(bad);
     CHECK_THROWS_AS(parse_speed(bad), std::invalid_argument);
+}
+
+TEST_CASE("the socket name does not depend on how the folder is written") {
+    using torrent::socket_name;
+    const QString folder = QDir::tempPath() + "/data";
+    CHECK(socket_name(folder + "/") == socket_name(folder));
+    CHECK(socket_name(QDir::toNativeSeparators(folder)) == socket_name(folder));
+    CHECK(socket_name(folder + "2") != socket_name(folder));
 }
