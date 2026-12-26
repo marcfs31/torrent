@@ -9,6 +9,9 @@ torrent list
 torrent watch
 ```
 
+You can also [download the command line on its own](install.md#only-the-command-line), for example
+for a server.
+
 The first command starts a background service, which keeps downloading and sharing after you close
 the terminal. After a restart of the computer, your torrents continue when you next use the
 command or open the desktop app.
@@ -141,9 +144,9 @@ contents can be replaced.
 
 ## Complete with the Tab key
 
-The shell can complete commands, options, files and the ids of your torrents. The Linux package sets
-this up for bash, zsh and fish, so it works in the next terminal that you open. On other systems,
-add a line to the file that your shell reads when it starts:
+The shell can complete commands, options, files and the ids of your torrents. The `.deb` and
+`.rpm` packages set this up for bash, zsh and fish, so it works in the next terminal that you open.
+Otherwise, add a line to the file that your shell reads when it starts:
 
 | Shell | File | Line |
 | --- | --- | --- |

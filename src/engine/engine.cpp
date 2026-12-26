@@ -17,6 +17,8 @@
 #include <libtorrent/version.hpp>
 #include <libtorrent/write_resume_data.hpp>
 
+#include <openssl/crypto.h>
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -183,7 +185,14 @@ lt::settings_pack make_settings(const EngineOptions& options) {
     return settings;
 }
 
+// The OpenSSL inside this program would read the system's settings for OpenSSL. Those can hold
+// options that only the system's own version knows, as on openSUSE, and then no session can start.
+void ignore_system_openssl_settings() {
+    OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, nullptr);
+}
+
 lt::session_params make_params(const EngineOptions& options) {
+    ignore_system_openssl_settings();
     lt::settings_pack settings = make_settings(options);
     settings.set_str(lt::settings_pack::user_agent, "ForsTorrent/" TORRENT_APP_VERSION);
     settings.set_str(lt::settings_pack::peer_fingerprint, lt::generate_fingerprint("TQ", 0, 2));

@@ -37,8 +37,9 @@ cmake --build build
 ctest --test-dir build
 ```
 
-Tests only use peers on your own computer. To make a package, run `cpack` in the build
-folder. It lands in `packages` there.
+Tests only use peers on your own computer. To make the packages, run `cpack` in the build
+folder. They land in `packages` there. On Linux this also needs `patchelf`, `rpmbuild` and
+`mksquashfs`, and it downloads the runtime of the AppImage.
 
 ## Layout
 
