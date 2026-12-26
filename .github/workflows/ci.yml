@@ -122,7 +122,7 @@ jobs:
 
       - name: Package
         if: matrix.package
-        run: cd build && cpack
+        run: cd build && (cpack || (cat _CPack_Packages/*/NSIS/NSISOutput.log; exit 1))
 
       - name: Check the Linux package
         if: matrix.package && runner.os == 'Linux'

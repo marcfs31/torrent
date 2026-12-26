@@ -86,10 +86,10 @@ elseif(WIN32)
     set(CPACK_NSIS_PACKAGE_NAME Torrent)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
     set(CPACK_PACKAGE_EXECUTABLES torrent-desktop Torrent)
-    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS
-        "!include \"${CMAKE_SOURCE_DIR}/packaging/windows/install.nsh\"")
-    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
-        "!include \"${CMAKE_SOURCE_DIR}/packaging/windows/uninstall.nsh\"")
+    # NSIS on Windows only finds files with backslashes in their path.
+    file(TO_NATIVE_PATH ${CMAKE_SOURCE_DIR}/packaging/windows nsis_dir)
+    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "!include \"${nsis_dir}\\install.nsh\"")
+    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "!include \"${nsis_dir}\\uninstall.nsh\"")
 else()
     set(CPACK_GENERATOR DEB)
     set(CPACK_PACKAGING_INSTALL_PREFIX /opt/torrent)
