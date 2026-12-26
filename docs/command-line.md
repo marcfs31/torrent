@@ -25,7 +25,7 @@ accept several ids, or `--all`.
 
 | Command | What it does |
 | --- | --- |
-| `add` | Adds magnet links or `.torrent` files |
+| `add` | Adds magnet links, web links or `.torrent` files |
 | `inspect` | Shows what a torrent holds, without adding it |
 | `list` | Shows all torrents |
 | `watch` | Shows all torrents and keeps the list up to date |
@@ -41,6 +41,7 @@ accept several ids, or `--all`.
 | `settings` | Shows or changes the settings |
 | `service` | Starts, stops or checks the background service |
 | `get` | Downloads one torrent [without the service](#download-without-the-service) |
+| `completion` | Prints a script that [completes commands with the Tab key](#complete-with-the-tab-key) |
 
 ## Add and choose files
 
@@ -55,8 +56,15 @@ torrent files 3f2a --all
 
 The numbers of the files can have gaps, so look them up first.
 
-Put magnet links in quotes, because they contain characters that the terminal would interpret.
-Links to a `.torrent` file on a website do not work yet, so download the file first.
+Put links in quotes, because they contain characters that the terminal would interpret.
+
+A web link has to lead to the `.torrent` file itself, not to a page about it:
+
+```sh
+torrent add "https://example.com/ubuntu.torrent"
+```
+
+If the website wants you to sign in, download the file in your browser and add that.
 
 ## Remove
 
@@ -130,6 +138,22 @@ again. Without `-o` it saves to the current folder.
 
 A file with the same name that is already in the folder counts as part of the download, so its
 contents can be replaced.
+
+## Complete with the Tab key
+
+The shell can complete commands, options, files and the ids of your torrents. The Linux package sets
+this up for bash, zsh and fish, so it works in the next terminal that you open. On other systems,
+add a line to the file that your shell reads when it starts:
+
+| Shell | File | Line |
+| --- | --- | --- |
+| zsh, the usual one on macOS | `~/.zshrc` | `source <(torrent completion zsh)` |
+| bash | `~/.bashrc`, or `~/.bash_profile` on macOS | `eval "$(torrent completion bash)"` |
+| fish | `~/.config/fish/config.fish` | `torrent completion fish \| source` |
+| PowerShell | The file that `$PROFILE` names | `torrent completion powershell \| Out-String \| Invoke-Expression` |
+
+In zsh, the line has to come after `autoload -Uz compinit && compinit`. Add that too if your file
+does not have it.
 
 ## Scripts
 

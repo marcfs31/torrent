@@ -304,6 +304,15 @@ TEST_CASE("add dialog accepts a magnet link before its files are known") {
     CHECK_FALSE(dialog.request().wanted_files.has_value());
 }
 
+TEST_CASE("add dialog accepts a web link") {
+    SampleBackend backend;
+    const QString link = "https://example.com/Open%20Movies.torrent?key=1";
+    const AddDialog dialog(backend, link);
+    CHECK(dialog.findChild<QPushButton*>("add")->isEnabled());
+    CHECK(dialog.findChild<QLabel*>("message")->text().contains("Downloading"));
+    CHECK(dialog.request().source == link);
+}
+
 TEST_CASE("add dialog explains a source it cannot read") {
     SampleBackend backend;
     const AddDialog dialog(backend, "notes.txt");

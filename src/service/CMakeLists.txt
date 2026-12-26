@@ -1,7 +1,7 @@
 find_package(SQLite3 REQUIRED)
 
 qt_add_library(torrent_service_core STATIC database.cpp database.h service.cpp service.h)
-target_link_libraries(torrent_service_core PUBLIC torrent_engine torrent_protocol
+target_link_libraries(torrent_service_core PUBLIC torrent_engine torrent_protocol torrent_web
                       PRIVATE SQLite::SQLite3)
 
 qt_add_executable(torrent_service main.cpp)

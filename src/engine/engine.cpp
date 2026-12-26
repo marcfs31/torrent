@@ -73,7 +73,20 @@ std::vector<char> read_torrent_file(const std::string& source) {
     return data;
 }
 
-lt::add_torrent_params parse(const std::string& source) {
+lt::add_torrent_params parse_file(const std::vector<char>& data) {
+    lt::error_code error;
+    auto params = lt::load_torrent_buffer(data, error, {});
+    if (error) {
+        throw EngineError("The .torrent file is not valid: " + error.message());
+    }
+    return params;
+}
+
+lt::add_torrent_params parse(const Engine::Source& from) {
+    if (const auto* const data = std::get_if<std::vector<char>>(&from)) {
+        return parse_file(*data);
+    }
+    const std::string& source = std::get<std::string>(from);
     lt::error_code error;
     if (starts_with_ignoring_case(source, "magnet:")) {
         auto params = lt::parse_magnet_uri(source, error);
@@ -82,16 +95,7 @@ lt::add_torrent_params parse(const std::string& source) {
         }
         return params;
     }
-    if (starts_with_ignoring_case(source, "http://") ||
-        starts_with_ignoring_case(source, "https://")) {
-        throw EngineError("Web links are not supported yet. Download the .torrent file first.");
-    }
-    const std::vector<char> data = read_torrent_file(source);
-    auto params = lt::load_torrent_buffer(data, error, {});
-    if (error) {
-        throw EngineError("The .torrent file is not valid: " + error.message());
-    }
-    return params;
+    return parse_file(read_torrent_file(source));
 }
 
 lt::tcp::endpoint parse_peer(const std::string& text) {
@@ -360,7 +364,7 @@ struct Engine::Impl {
 Engine::Engine(const EngineOptions& options) : impl_(std::make_unique<Impl>(options)) {}
 Engine::~Engine() = default;
 
-Engine::Id Engine::add(const std::string& source, const AddOptions& options) {
+Engine::Id Engine::add(const Source& source, const AddOptions& options) {
     lt::add_torrent_params params = parse(source);
 
     std::error_code folder_error;
@@ -433,7 +437,7 @@ void Engine::load(const Id& id, const std::vector<char>& data) {
     impl_->insert(id, std::move(handle), std::move(problem));
 }
 
-Engine::Id Engine::open_preview(const std::string& source, const std::vector<std::string>& peers) {
+Engine::Id Engine::open_preview(const Source& source, const std::vector<std::string>& peers) {
     lt::add_torrent_params params = parse(source);
     for (const std::string& peer : peers) {
         params.peers.push_back(parse_peer(peer));

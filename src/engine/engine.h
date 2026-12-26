@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace torrent {
@@ -109,6 +110,9 @@ public:
     // The info hash in hex. It stays the same between runs.
     using Id = std::string;
 
+    // A magnet link, the path of a .torrent file, or the contents of one.
+    using Source = std::variant<std::string, std::vector<char>>;
+
     // The name and files in a torrent.
     struct Contents {
         Id id;
@@ -135,8 +139,8 @@ public:
 
     void set_options(const EngineOptions& options);
 
-    // Accepts a magnet link or the path of a .torrent file. Throws EngineError.
-    Id add(const std::string& source, const AddOptions& options);
+    // Throws EngineError.
+    Id add(const Source& source, const AddOptions& options);
 
     // Brings back a torrent from an earlier run. Throws EngineError if the data is damaged.
     void load(const Id& id, const std::vector<char>& data);
@@ -144,7 +148,7 @@ public:
     // Reads what a source holds without adding it. For a magnet link that is not known yet this
     // starts to look for its details, and the contents come from preview_contents() once poll()
     // reports them.
-    Id open_preview(const std::string& source, const std::vector<std::string>& peers);
+    Id open_preview(const Source& source, const std::vector<std::string>& peers);
     [[nodiscard]] std::optional<Contents> preview_contents(const Id& id) const;
     void close_preview(const Id& id);
 

@@ -3,6 +3,7 @@
 #include "protocol/location.h"
 #include "seeder.h"
 #include "service/database.h"
+#include "website.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -240,6 +241,62 @@ TEST_CASE("a preview shows the files and adds nothing") {
     wait_for_file(service.downloads() / "sample" / "b.bin", "world!");
     CHECK_FALSE(std::filesystem::exists(service.downloads() / "sample" / "a.bin"));
     CHECK(preview().already_added);
+}
+
+TEST_CASE("a web link gives the files that its preview showed") {
+    const Seeder seeder(Files{{"a.bin", "hello"}, {"b.bin", "world!"}});
+    const auto file = QByteArray::fromStdString(read_file(seeder.torrent_file()));
+    const Website site({{"/a.torrent", {file}}});
+    const TestService service;
+    Connection connection(service.options());
+    auto request = request_for(seeder);
+    request.source = site.link("/a.torrent");
+
+    const auto preview = [&](const QString& source) {
+        return connection.wait<torrent::api::Preview>([&](auto reply) {
+            connection.client().preview(source, {}, &connection.client(), reply);
+        });
+    };
+    const auto before = preview(request.source);
+    CHECK(before.name == "sample");
+    REQUIRE(before.files.size() == 2);
+    CHECK(list(connection).isEmpty());
+    CHECK_THROWS(preview(site.link("/missing")));
+    CHECK(site.requests() == 2);
+
+    request.wanted_files = {before.files[1].index};
+    CHECK(add(connection, request).name == "sample");
+    CHECK(site.requests() == 2); // it still had the file
+    wait_finished(connection);
+    CHECK_FALSE(std::filesystem::exists(service.downloads() / "sample" / "a.bin"));
+
+    CHECK_THROWS(add(connection, request)); // already in the list
+    CHECK(site.requests() == 3);
+}
+
+TEST_CASE("a web link that does not answer can be cancelled") {
+    Website::Page page;
+    page.silent = true;
+    const Website site({{"/slow", page}});
+    const TestService service;
+    Connection connection(service.options());
+    std::optional<torrent::api::Error::Code> code;
+    const auto id =
+        connection.client().preview(site.link("/slow"), {}, &connection.client(),
+                                    [&](const auto& result) { code = result.error().code; });
+    wait_until([&] { return site.requests() == 1; });
+    CHECK(list(connection).isEmpty()); // others do not have to wait for it
+    connection.client().cancel(id);
+    wait_until([&] { return code.has_value(); });
+    CHECK(code == torrent::api::Error::Code::cancelled);
+
+    // Stopping does not wait for it either.
+    code.reset();
+    connection.client().preview(site.link("/slow"), {}, &connection.client(),
+                                [&](const auto& result) { code = result.error().code; });
+    wait_until([&] { return site.requests() == 2; });
+    TestService::stop(connection.client());
+    wait_until([&] { return code.has_value(); });
 }
 
 TEST_CASE("a preview that finds nobody can be cancelled") {

@@ -9,8 +9,8 @@ target_compile_definitions(engine_tests PRIVATE TORRENT_CLI="$<TARGET_FILE:torre
 add_dependencies(engine_tests torrent_cli)
 catch_discover_tests(engine_tests PROPERTIES TIMEOUT 90)
 
-add_executable(service_tests service_main.cpp service_test.cpp manage_test.cpp protocol_test.cpp
-               seeder.cpp seeder.h)
+add_executable(service_tests service_main.cpp service_test.cpp completion_test.cpp manage_test.cpp protocol_test.cpp
+               web_link_test.cpp seeder.cpp seeder.h website.cpp website.h)
 target_link_libraries(service_tests PRIVATE torrent_cli_core torrent_service_core
                       LibtorrentRasterbar::torrent-rasterbar Catch2::Catch2)
 target_compile_definitions(service_tests PRIVATE
