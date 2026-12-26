@@ -90,12 +90,25 @@ QByteArray read_note(const QString& path) {
 
 } // namespace
 
+QString program_to_start() {
+    QString program = QCoreApplication::applicationFilePath();
+#ifdef Q_OS_LINUX
+    // Programs that another AppImage starts have these too, hence the check of the folder.
+    QString image = qEnvironmentVariable("APPIMAGE");
+    const QString folder = qEnvironmentVariable("APPDIR");
+    if (!image.isEmpty() && !folder.isEmpty() && program.startsWith(folder + "/")) {
+        return image;
+    }
+#endif
+    return program;
+}
+
 #ifdef Q_OS_WIN
 LoginItem::LoginItem()
     : LoginItem("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-                QCoreApplication::applicationFilePath()) {}
+                program_to_start()) {}
 #else
-LoginItem::LoginItem() : LoginItem(default_location(), QCoreApplication::applicationFilePath()) {}
+LoginItem::LoginItem() : LoginItem(default_location(), program_to_start()) {}
 #endif
 
 LoginItem::LoginItem(QString location, QString program)

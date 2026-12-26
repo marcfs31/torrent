@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
-if [ "$1" = remove ]; then
+# A .deb passes a word and an .rpm the number of versions that stay, also during an update.
+if [ "$1" = remove ] || [ "$1" = 0 ]; then
     rm -f /usr/bin/torrent /usr/bin/torrent-desktop /usr/share/applications/torrent-desktop.desktop
     if command -v update-desktop-database > /dev/null; then
         update-desktop-database -q /usr/share/applications || true

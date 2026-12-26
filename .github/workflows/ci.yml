@@ -51,7 +51,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build xvfb libgl1-mesa-dev libegl1 libxkbcommon-dev \
+          sudo apt-get install -y ninja-build patchelf rpm squashfs-tools xvfb libgl1-mesa-dev libegl1 libxkbcommon-dev \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
 
@@ -142,6 +142,55 @@ jobs:
           sudo update-desktop-database /usr/share/applications
           test "$(xdg-mime query default x-scheme-handler/magnet)" = torrent-desktop.desktop
 
+      - name: Check the .rpm package
+        if: matrix.package && runner.os == 'Linux'
+        run: |
+          check() {
+            docker run --rm -e LC_ALL=C.UTF-8 -v "$PWD/build/packages:/packages:ro" "$1" sh -exc "
+              $2 /packages/torrent-*.rpm xorg-x11-server-Xvfb xauth
+              torrent --version
+              torrent service start
+              torrent service stop
+              xvfb-run -a torrent-desktop --smoke-test
+              $3 torrent
+              test ! -e /usr/bin/torrent
+              test ! -e /opt/torrent/bin"
+          }
+          check fedora:latest 'dnf install -y' 'dnf remove -y'
+          check opensuse/tumbleweed:latest 'zypper --non-interactive --no-gpg-checks install' \
+            'zypper --non-interactive remove'
+
+      - name: Check the AppImage
+        if: matrix.package && runner.os == 'Linux'
+        run: |
+          # The .deb brought libraries that the AppImage has to have itself.
+          sudo apt-get remove -y torrent libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-xinerama0 libxkbcommon-x11-0
+          unset LD_LIBRARY_PATH QT_PLUGIN_PATH
+          app=$(echo build/packages/torrent-*.AppImage)
+          xvfb-run -a "$app" --smoke-test
+          # The service has to go on after the window that started it is gone.
+          timeout 10 xvfb-run -a "$app" || test $? = 124
+          mkdir unpacked
+          tar -xzf build/packages/torrent-cli-*.tar.gz -C unpacked --strip-components 1
+          unpacked/bin/torrent service status
+          unpacked/bin/torrent service stop
+
+      - name: Check the Linux command line archive
+        if: matrix.package && runner.os == 'Linux'
+        run: |
+          for image in debian:12-slim rockylinux/rockylinux:9-minimal; do
+            docker run --rm -e LC_ALL=C.UTF-8 -v "$PWD/build/packages:/packages:ro" "$image" sh -exc '
+              mkdir /tmp/unpacked
+              cd /tmp/unpacked
+              command -v gzip || microdnf install -y tar gzip
+              tar -xzf /packages/torrent-cli-*.tar.gz --strip-components 1
+              ln -s /tmp/unpacked/bin/torrent /usr/bin/torrent
+              torrent --version
+              torrent service start
+              torrent service stop'
+          done
+
       - name: Check the macOS package
         if: matrix.package && runner.os == 'macOS'
         run: |
@@ -161,6 +210,20 @@ jobs:
             echo "Qt was not bundled" && exit 1
           fi
           hdiutil detach /tmp/torrent-dmg
+
+      - name: Check the macOS command line archive
+        if: matrix.package && runner.os == 'macOS'
+        run: |
+          mkdir /tmp/unpacked
+          tar -xzf build/packages/torrent-cli-*.tar.gz -C /tmp/unpacked --strip-components 1
+          export PATH="/tmp/unpacked/bin:$PATH"
+          unset DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH QT_PLUGIN_PATH
+          torrent --version
+          torrent service start
+          torrent service stop
+          if otool -L /tmp/unpacked/bin/torrent* | grep Qt | grep -v @; then
+            echo "Qt was not bundled" && exit 1
+          fi
 
       - name: Check the Windows package
         if: matrix.package && runner.os == 'Windows'
@@ -194,6 +257,20 @@ jobs:
           if (Test-Path C:\torrent-test\bin) { exit 1 }
           if (Test-Path HKLM:\Software\Classes\magnet) { exit 1 }
 
+      - name: Check the Windows command line archive
+        if: matrix.package && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-ChildItem build/packages/torrent-cli-*.zip).FullName C:\unpacked
+          $env:QT_PLUGIN_PATH = $null
+          # The step before this one hid the C++ runtime of this computer.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $torrent = (Get-Item C:\unpacked\torrent-cli-*\bin\torrent.exe).FullName
+          foreach ($arguments in @('--version'), @('service', 'start'), @('service', 'stop')) {
+            & $torrent @arguments
+            if ($LASTEXITCODE -ne 0) { throw "torrent $arguments failed with $LASTEXITCODE" }
+          }
+
       - name: Keep the package
         if: matrix.package
         uses: actions/upload-artifact@v7
@@ -201,8 +278,12 @@ jobs:
           name: torrent-${{ matrix.triplet }}
           path: |
             build/packages/torrent-*.deb
+            build/packages/torrent-*.rpm
+            build/packages/torrent-*.AppImage
             build/packages/torrent-*.dmg
             build/packages/torrent-*.exe
+            build/packages/torrent-cli-*.tar.gz
+            build/packages/torrent-cli-*.zip
           if-no-files-found: error
 
   # A version tag prepares a draft release. Nothing is public until someone publishes it.

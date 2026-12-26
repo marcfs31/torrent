@@ -8,6 +8,8 @@
 #include <QProcess>
 #include <QThread>
 
+#include <fstream>
+
 namespace {
 
 struct Output {
@@ -32,9 +34,13 @@ public:
     CommandLine(const CommandLine&) = delete;
     CommandLine& operator=(const CommandLine&) = delete;
 
+    void set_variable(const QString& name, const std::filesystem::path& value) {
+        environment_.insert(name, QString::fromStdString(utf8(value)));
+    }
+
     [[nodiscard]] Output run(const QStringList& arguments) const {
         QProcess process;
-        auto environment = QProcessEnvironment::systemEnvironment();
+        auto environment = environment_;
         environment.insert("TORRENT_DATA_FOLDER", QString::fromStdString(utf8(folder_.path())));
         environment.remove("TORRENT_SERVICE"); // finds the one next to it
         process.setProcessEnvironment(environment);
@@ -48,6 +54,7 @@ public:
 
 private:
     TempFolder folder_;
+    QProcessEnvironment environment_ = QProcessEnvironment::systemEnvironment();
 };
 
 bool has(const std::string& text, const std::string& part) {
@@ -96,6 +103,19 @@ TEST_CASE("manages torrents from the command line") {
     CHECK(cli.run({"remove", id, "--delete-files"}).code == 0);
     CHECK_FALSE(std::filesystem::exists(cli.downloads() / "sample"));
     CHECK(has(cli.run({"list"}).text, "No torrents yet"));
+}
+
+TEST_CASE("the service starts when the system's OpenSSL settings are for another version") {
+    const TempFolder folder;
+    const std::filesystem::path config = folder.path() / "openssl.cnf";
+    std::ofstream(config) << "openssl_conf = start\nconfig_diagnostics = 1\n"
+                             "[start]\nalg_section = algorithms\n"
+                             "[algorithms]\nno-such-option = yes\n";
+    CommandLine cli;
+    cli.set_variable("OPENSSL_CONF", config);
+    const Output started = cli.run({"service", "start"});
+    INFO(started.errors);
+    CHECK(started.code == 0);
 }
 
 TEST_CASE("changes settings from the command line") {

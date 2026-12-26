@@ -4,7 +4,7 @@ if(TORRENT_BUILD_TESTS)
     list(APPEND VCPKG_MANIFEST_FEATURES tests)
 endif()
 
-project(torrent VERSION 0.8.1 DESCRIPTION "Torrent download manager" LANGUAGES CXX)
+project(torrent VERSION 0.10.0 DESCRIPTION "Torrent download manager" LANGUAGES CXX)
 
 option(TORRENT_BUILD_GUI "Build the desktop app" ON)
 option(TORRENT_BUILD_TESTS "Build the tests" OFF)

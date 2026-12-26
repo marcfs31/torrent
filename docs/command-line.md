@@ -9,6 +9,9 @@ torrent list
 torrent watch
 ```
 
+You can also [download the command line on its own](install.md#only-the-command-line), for example
+for a server.
+
 The first command starts a background service, which keeps downloading and sharing after you close
 the terminal. After a restart of the computer, your torrents continue when you next use the
 command or open the desktop app.

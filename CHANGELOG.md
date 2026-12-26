@@ -2,6 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.10.0] - 2026-12-26
+
+### Added
+
+- An `.rpm` package for Fedora, openSUSE and similar systems.
+- An AppImage, which runs on most Linux desktops without an installation.
+- The command line as a download of its own for each system, without the desktop app. It suits
+  servers, and needs no administrator rights.
+
+### Fixed
+
+- The background service and `torrent get` did not start on systems whose OpenSSL settings are
+  made for another version of OpenSSL, such as openSUSE.
+
 ## [0.8.1] - 2026-12-26
 
 ### Fixed

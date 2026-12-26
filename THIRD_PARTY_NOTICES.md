@@ -9,9 +9,16 @@ This software uses the following components, each under its own license.
 | Boost | BSL-1.0 | https://www.boost.org |
 | OpenSSL | Apache-2.0 | https://www.openssl.org |
 | SQLite | Public domain | https://www.sqlite.org |
+| ICU (Linux only, comes with Qt) | Unicode license, in ICU.txt | https://github.com/unicode-org/icu |
 | CLI11 | BSD-3-Clause | https://github.com/CLIUtils/CLI11 |
 | Microsoft Visual C++ runtime (Windows only) | Microsoft Visual Studio license terms, distributable code | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
+| AppImage runtime (AppImage only) | MIT. It contains libfuse (LGPL-2.1-only), squashfuse (BSD-2-Clause), zstd (BSD-3-Clause), zlib (Zlib) and musl (MIT). | https://github.com/AppImage/type2-runtime |
 | Catch2 (tests only, not distributed) | BSL-1.0 | https://github.com/catchorg/Catch2 |
+
+The AppImage and the Linux archive of the command line also contain some libraries of Ubuntu, such as
+GLib and Kerberos, unmodified and linked dynamically. Their licenses are in `licenses/libraries`, in
+a folder named after the Ubuntu package. Ubuntu publishes the source code at
+https://packages.ubuntu.com.
 
 ## Qt
 
