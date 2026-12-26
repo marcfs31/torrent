@@ -3,7 +3,7 @@
 ![The Fors Torrent window with a list of torrents and the details of one](images/window.png)
 
 To look around first, run `torrent-desktop --demo`. It shows made-up torrents and downloads
-nothing. On macOS the command is `"/Applications/Fors Torrent.app/Contents/MacOS/Torrent" --demo`.
+nothing. On macOS the command is `"/Applications/Fors Torrent.app/Contents/MacOS/Fors Torrent" --demo`.
 
 ## Add a torrent
 
