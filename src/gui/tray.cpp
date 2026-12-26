@@ -15,7 +15,7 @@ Tray::Tray(Backend& backend, MainWindow& window, QObject* parent)
       add_(nullptr), icon_(tray_icon()) {
     status_->setEnabled(false);
     menu_.addSeparator();
-    QAction* const open = menu_.addAction(tr("&Open Torrent"));
+    QAction* const open = menu_.addAction(tr("&Open Fors Torrent"));
     connect(open, &QAction::triggered, &window_, &MainWindow::bring_to_front);
     add_ = menu_.addAction(tr("&Add torrent…"));
     connect(add_, &QAction::triggered, &window_, [this] {
@@ -37,14 +37,16 @@ Tray::Tray(Backend& backend, MainWindow& window, QObject* parent)
 #endif
     connect(&icon_, &QSystemTrayIcon::messageClicked, &window_, &MainWindow::bring_to_front);
     connect(&backend_, &Backend::torrents_changed, this, &Tray::show_torrents);
-    connect(&backend_, &Backend::connection_changed, this,
-            [this](bool connected, const QString& problem) {
-                if (!connected && !problem.isEmpty()) {
-                    notify(tr("Downloads are not running"),
-                           tr("Torrent lost its background service. Open the window to try again."),
-                           QSystemTrayIcon::Warning);
-                }
-            });
+    connect(
+        &backend_, &Backend::connection_changed, this,
+        [this](bool connected, const QString& problem) {
+            if (!connected && !problem.isEmpty()) {
+                notify(
+                    tr("Downloads are not running"),
+                    tr("Fors Torrent lost its background service. Open the window to try again."),
+                    QSystemTrayIcon::Warning);
+            }
+        });
     show_torrents({});
     icon_.show();
 }
@@ -57,7 +59,7 @@ void Tray::explain_closing() {
     QSettings settings;
     if (!settings.value("explained_closing").toBool()) {
         settings.setValue("explained_closing", true);
-        icon_.showMessage(tr("Torrent is still running"),
+        icon_.showMessage(tr("Fors Torrent is still running"),
                           tr("Downloads continue. To stop them, choose Quit in the menu of this "
                              "icon."),
                           QSystemTrayIcon::Information);
@@ -76,7 +78,7 @@ void Tray::show_torrents(const QList<Torrent>& torrents) {
         connected ? tr("Download %1/s, upload %2/s").arg(size_text(down), size_text(up))
                   : tr("Not connected");
     status_->setText(status);
-    icon_.setToolTip(tr("Torrent") + "\n" + status);
+    icon_.setToolTip(tr("Fors Torrent") + "\n" + status);
     add_->setEnabled(connected);
 
     // The name goes in the title, because some Linux desktops read the text below it as HTML.
@@ -94,7 +96,7 @@ void Tray::show_torrents(const QList<Torrent>& torrents) {
     }
     if (!news.failed.isEmpty()) {
         notify(title(news.failed, tr("%1 torrents")),
-               tr("The download stopped because of a problem. Open Torrent to see why."),
+               tr("The download stopped because of a problem. Open Fors Torrent to see why."),
                QSystemTrayIcon::Warning);
     }
 }

@@ -91,7 +91,7 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
       retry_(new QPushButton(tr("Try again"))), details_(new DetailsPanel),
       sides_(new QSplitter(Qt::Horizontal)), stack_(new QSplitter(Qt::Vertical)),
       totals_(new QLabel), update_bar_(new QFrame), update_text_(new QLabel), rules_(new QLabel) {
-    setWindowTitle(tr("Torrent"));
+    setWindowTitle(tr("Fors Torrent"));
     setAcceptDrops(true);
     resize(1280, 720);
     create_actions();
@@ -228,7 +228,8 @@ void MainWindow::create_actions() {
     torrent->addAction(remove_);
 
     help_ = menuBar()->addMenu(tr("&Help"));
-    QAction* const about = help_->addAction(tr("&About Torrent"), this, &MainWindow::show_about);
+    QAction* const about =
+        help_->addAction(tr("&About Fors Torrent"), this, &MainWindow::show_about);
     about->setMenuRole(QAction::AboutRole);
     QAction* const about_qt = help_->addAction(tr("About &Qt"));
     about_qt->setMenuRole(QAction::AboutQtRole);
@@ -514,8 +515,8 @@ void MainWindow::open_next_source() {
 }
 
 void MainWindow::show_problem(const QString& message) {
-    auto* const box = new QMessageBox(QMessageBox::Warning, tr("Torrent"), display_text(message),
-                                      QMessageBox::Ok, this);
+    auto* const box = new QMessageBox(QMessageBox::Warning, tr("Fors Torrent"),
+                                      display_text(message), QMessageBox::Ok, this);
     box->setTextFormat(Qt::PlainText);
     box->setAttribute(Qt::WA_DeleteOnClose);
     box->open();
@@ -614,7 +615,7 @@ void MainWindow::edit_settings() {
             backend_.save_settings(dialog->settings());
         }
         if (!save_preferences(dialog->preferences())) {
-            show_problem(tr("Could not change whether Torrent starts at login."));
+            show_problem(tr("Could not change whether Fors Torrent starts at login."));
         }
         apply_theme(dialog->preferences().theme);
     });
@@ -623,8 +624,8 @@ void MainWindow::edit_settings() {
 
 void MainWindow::show_about() {
     QMessageBox::about(
-        this, tr("About Torrent"),
-        tr("<h3>Torrent %1</h3>"
+        this, tr("About Fors Torrent"),
+        tr("<h3>Fors Torrent %1</h3>"
            "<p>Copyright © 2026 Marc Fors. All rights reserved.</p>"
            "<p>Uses the Qt %2 libraries under the GNU LGPL version 3, and libtorrent %3.</p>"
            "<p>The licenses folder installed with the app has the full license texts.</p>")

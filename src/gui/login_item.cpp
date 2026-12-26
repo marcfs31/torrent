@@ -76,7 +76,7 @@ QString note_for(const QString& program) {
     }
     return QStringLiteral("[Desktop Entry]\n"
                           "Type=Application\n"
-                          "Name=Torrent\n"
+                          "Name=Fors Torrent\n"
                           "Exec=\"") +
            quoted + "\" --hidden\nTerminal=false\n";
 }

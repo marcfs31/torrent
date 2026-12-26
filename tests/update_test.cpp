@@ -121,7 +121,7 @@ TEST_CASE_METHOD(UpdateFixture, "update check finds a newer version") {
     REQUIRE(wait_for([&] { return !found.isEmpty(); }));
     CHECK(found == QList{QVersionNumber(1, 10, 0)});
     CHECK(has_checked());
-    CHECK(github.request.toLower().contains("user-agent: torrent/1.2.3\r\n"));
+    CHECK(github.request.toLower().contains("user-agent: forstorrent/1.2.3\r\n"));
 }
 
 TEST_CASE_METHOD(UpdateFixture, "update check answers when there is nothing newer") {

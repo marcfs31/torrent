@@ -2,6 +2,17 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.8.0] - 2026-12-26
+
+### Changed
+
+- The app is now called Fors Torrent and has the Fors logo. Your torrents and settings stay, and so
+  do the names of the `torrent` and `torrent-desktop` commands.
+- On macOS the app is now Fors Torrent.app. Quit and delete the old Torrent.app, and if you made a
+  link to the `torrent` command, make it again as the README shows.
+- On Windows the app now installs to a folder called Fors Torrent. The installer removes the older
+  version.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added
