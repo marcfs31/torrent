@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Fixed
+
+- The Windows installer now includes Microsoft's C++ runtime. Without it, the app did not start on
+  computers that never had it.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
