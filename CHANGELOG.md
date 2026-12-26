@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## [0.5.0] - Unreleased
+## [0.5.0] - 2026-12-26
 
 ### Added
 
@@ -14,7 +14,7 @@ This project follows [Semantic Versioning](https://semver.org).
 - A watched folder, which adds the .torrent files you put into it.
 - The desktop window can change all of these, in its settings and in the Torrent menu.
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-26
 
 ### Added
 
