@@ -3,15 +3,13 @@
 #include "gui/file_tree.h"
 #include "gui/main_window.h"
 #include "gui/service_backend.h"
-#include "protocol/json.h"
+#include "offline_settings.h"
 #include "seeder.h"
-#include "service/database.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <QApplication>
 #include <QDeadlineTimer>
-#include <QJsonDocument>
 #include <QTreeView>
 
 #include <functional>
@@ -57,15 +55,7 @@ TEST_CASE("window downloads only the chosen file with the real service") {
     const TempFolder folder;
     const auto downloads = folder.path() / "downloads";
     const QString data_folder = QString::fromStdString(utf8(folder.path()));
-    {
-        torrent::Database database(utf8(folder.path() / "torrents.db"));
-        Settings settings;
-        settings.download_folder = QString::fromStdString(utf8(downloads));
-        settings.listen_port = 0;
-        settings.discovery = false;
-        database.store_setting(
-            "general", QJsonDocument(torrent::api::to_json(settings)).toJson().toStdString());
-    }
+    store_offline_settings(data_folder, QString::fromStdString(utf8(downloads)));
     const ServiceStopper stopper(data_folder);
 
     ServiceBackend backend({.data_folder = data_folder}, nullptr);
@@ -94,7 +84,8 @@ TEST_CASE("window downloads only the chosen file with the real service") {
     REQUIRE(wait_for([&] {
         return list->model()->index(0, TorrentModel::state).data().toString() == "Seeding";
     }));
-    CHECK(read_file(downloads / "sample" / "keep.bin") == content);
+    // Every piece is checked by now, but the last ones can still be on their way to the disk.
+    CHECK(wait_for([&] { return read_file(downloads / "sample" / "keep.bin") == content; }));
 
     auto* const files = window.findChild<DetailsPanel*>()->findChild<FileTree*>();
     REQUIRE(wait_for([&] { return files->file_count() == 2; }));
