@@ -2,7 +2,8 @@
 Type=Application
 Name=Torrent
 Comment=Download torrents
-Exec=/opt/torrent/bin/torrent-desktop
+Exec=/opt/torrent/bin/torrent-desktop %U
 Icon=folder-download
 Terminal=false
 Categories=Network;FileTransfer;P2P;Qt;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;

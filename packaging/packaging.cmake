@@ -95,11 +95,17 @@ elseif(WIN32)
     set(CPACK_NSIS_PACKAGE_NAME Torrent)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
     set(CPACK_PACKAGE_EXECUTABLES torrent-desktop Torrent)
+    # NSIS on Windows only finds files with backslashes in their path.
+    file(TO_NATIVE_PATH ${CMAKE_SOURCE_DIR}/packaging/windows nsis_dir)
+    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "!include \"${nsis_dir}\\install.nsh\"")
+    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "!include \"${nsis_dir}\\uninstall.nsh\"")
 else()
     set(CPACK_GENERATOR DEB)
     set(CPACK_PACKAGING_INSTALL_PREFIX /opt/torrent)
     set(CPACK_DEBIAN_PACKAGE_SECTION net)
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    # Qt loads OpenSSL while it runs, so the package tools cannot see that it is needed.
+    set(CPACK_DEBIAN_PACKAGE_DEPENDS "libssl3 | libssl3t64, ca-certificates")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS /opt/torrent/lib)
     set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
         ${CMAKE_SOURCE_DIR}/packaging/linux/postinst;${CMAKE_SOURCE_DIR}/packaging/linux/prerm)

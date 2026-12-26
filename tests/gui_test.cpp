@@ -316,9 +316,12 @@ TEST_CASE("settings dialog returns what was entered") {
     Settings before;
     before.download_folder = "/downloads";
     before.upload_limit = 50'000; // not a whole number of KiB
-    const SettingsDialog dialog(before, Theme::dark);
+    const Preferences preferences{Theme::dark, true, false, false};
+    const SettingsDialog dialog(before, preferences);
     CHECK(dialog.settings() == before);
-    CHECK(dialog.theme() == Theme::dark);
+    CHECK(dialog.preferences() == preferences);
+    dialog.findChild<QCheckBox*>("notify")->setChecked(true);
+    CHECK(dialog.preferences().notify);
     dialog.findChild<QSpinBox*>("downloadLimit")->setValue(2000);
     CHECK(dialog.settings().download_limit == 2000 * 1024);
 }
@@ -329,7 +332,7 @@ TEST_CASE("settings dialog changes the rules") {
     before.seeding.ratio = 1.234; // more decimals than the box shows
     before.seeding.minutes = 90;
     before.schedule = {{{0, 1}, 60, 120, false, 5000, 0}, {{6}, 0, 1440, true, 0, 0}};
-    const SettingsDialog dialog(before, Theme::system);
+    const SettingsDialog dialog(before, Preferences{});
     CHECK(dialog.settings() == before);
 
     dialog.findChild<QSpinBox*>("maxDownloads")->setValue(0);
