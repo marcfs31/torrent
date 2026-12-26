@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    rm -f /usr/bin/torrent /usr/bin/torrent-desktop /usr/share/applications/torrent-desktop.desktop
+fi

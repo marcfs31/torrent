@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+ln -sf /opt/torrent/bin/torrent /usr/bin/torrent
+ln -sf /opt/torrent/bin/torrent-desktop /usr/bin/torrent-desktop
+mkdir -p /usr/share/applications
+ln -sf /opt/torrent/share/applications/torrent-desktop.desktop /usr/share/applications/torrent-desktop.desktop

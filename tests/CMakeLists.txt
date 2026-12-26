@@ -1,0 +1,17 @@
+find_package(Catch2 3 CONFIG REQUIRED)
+find_package(LibtorrentRasterbar 2.1 CONFIG REQUIRED)
+include(Catch)
+
+add_executable(engine_tests engine_test.cpp cli_test.cpp text_test.cpp seeder.cpp seeder.h)
+target_link_libraries(engine_tests PRIVATE torrent_engine LibtorrentRasterbar::torrent-rasterbar Catch2::Catch2WithMain)
+target_compile_definitions(engine_tests PRIVATE TORRENT_CLI="$<TARGET_FILE:torrent_cli>")
+add_dependencies(engine_tests torrent_cli)
+catch_discover_tests(engine_tests PROPERTIES TIMEOUT 90)
+
+if(TORRENT_BUILD_GUI)
+    add_test(NAME "desktop app opens its window" COMMAND torrent_desktop --smoke-test)
+    set_tests_properties("desktop app opens its window" PROPERTIES TIMEOUT 60)
+    if(UNIX AND NOT APPLE)
+        set_tests_properties("desktop app opens its window" PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+    endif()
+endif()
