@@ -38,6 +38,7 @@ int main(int argc, char** argv) {
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
+    qputenv("TORRENT_SERVICE", TORRENT_SERVICE_PROGRAM);
     const QApplication app(argc, argv);
     QApplication::setApplicationName("torrent-tests");
     QApplication::setOrganizationName("torrent-tests");
