@@ -136,8 +136,9 @@ jobs:
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service start
           # A web page is not a .torrent file, so this only gets that far if secure links work.
           for command in inspect get; do
-            env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent $command https://github.com 2>&1 |
-              tee /dev/stderr | grep -q "does not lead to a .torrent file"
+            answer=$(env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent $command https://github.com 2>&1 || true)
+            echo "$answer"
+            grep -q "does not lead to a .torrent file" <<< "$answer"
           done
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service stop
           test "$(env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH bash -c '
@@ -162,8 +163,9 @@ jobs:
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service start
           # A web page is not a .torrent file, so this only gets that far if secure links work.
           for command in inspect get; do
-            env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent $command https://github.com 2>&1 |
-              tee /dev/stderr | grep -q "does not lead to a .torrent file"
+            answer=$(env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent $command https://github.com 2>&1 || true)
+            echo "$answer"
+            grep -q "does not lead to a .torrent file" <<< "$answer"
           done
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service stop
           # The bash of macOS is much older than the one of Linux.
