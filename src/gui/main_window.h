@@ -1,17 +1,74 @@
 #pragma once
 
+#include "gui/backend.h"
+#include "gui/torrent_model.h"
+
 #include <QMainWindow>
 
-namespace torrent {
+class QAction;
+class QLabel;
+class QListWidget;
+class QPushButton;
+class QSplitter;
+class QStackedWidget;
+class QTreeView;
+
+namespace torrent::gui {
+
+class DetailsPanel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget* parent = nullptr);
+    explicit MainWindow(Backend& backend, QWidget* parent = nullptr);
+
+    // Opens the add dialog. The source can be empty.
+    void open_add_dialog(const QString& source);
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
+    void create_actions();
+    void create_list();
+    void restore_layout();
+    void show_torrents(const QList<Torrent>& torrents);
+    void selection_changed();
+    void update_page();
+    void update_actions();
+    void add_from_clipboard();
+    void remove_selected();
+    void open_folder();
+    void edit_settings();
     void show_about();
+    [[nodiscard]] QList<Torrent> selected() const;
+    [[nodiscard]] QStringList selected_ids() const;
+
+    Backend& backend_;
+    TorrentModel* model_;
+    TorrentFilterModel* shown_;
+    QTreeView* list_;
+    QListWidget* filters_;
+    QStackedWidget* pages_;
+    QLabel* empty_title_;
+    QLabel* empty_text_;
+    QPushButton* empty_add_;
+    QPushButton* retry_;
+    DetailsPanel* details_;
+    QSplitter* sides_;
+    QSplitter* stack_;
+    QLabel* totals_;
+    QAction* add_ = nullptr;
+    QAction* resume_ = nullptr;
+    QAction* pause_ = nullptr;
+    QAction* remove_ = nullptr;
+    QAction* open_folder_ = nullptr;
+    QAction* settings_ = nullptr;
+    QString watched_;
+    QString problem_; // why there is no connection
 };
 
-} // namespace torrent
+} // namespace torrent::gui

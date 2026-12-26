@@ -1,5 +1,18 @@
-qt_add_library(torrent_gui STATIC main_window.cpp main_window.h)
-target_link_libraries(torrent_gui PUBLIC torrent_engine Qt6::Widgets)
+qt_add_library(torrent_gui STATIC
+    add_dialog.cpp add_dialog.h
+    backend.h
+    details_panel.cpp details_panel.h
+    file_tree.cpp file_tree.h
+    format.cpp format.h
+    icons.cpp icons.h
+    main_window.cpp main_window.h
+    progress_delegate.cpp progress_delegate.h
+    sample_backend.cpp sample_backend.h
+    service_backend.cpp service_backend.h
+    settings_dialog.cpp settings_dialog.h
+    theme.cpp theme.h
+    torrent_model.cpp torrent_model.h)
+target_link_libraries(torrent_gui PUBLIC torrent_client Qt6::Widgets PRIVATE torrent_engine)
 
 qt_add_executable(torrent_desktop main.cpp)
 target_link_libraries(torrent_desktop PRIVATE torrent_gui)

@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- The desktop window: a list of torrents, an add dialog where you can choose files, a details view
+  and settings. `--demo` opens it with made-up torrents.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

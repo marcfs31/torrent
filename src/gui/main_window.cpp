@@ -1,29 +1,206 @@
 #include "gui/main_window.h"
 
 #include "engine/engine.h"
+#include "gui/add_dialog.h"
+#include "gui/details_panel.h"
+#include "gui/format.h"
+#include "gui/icons.h"
+#include "gui/progress_delegate.h"
+#include "gui/settings_dialog.h"
+#include "gui/theme.h"
 
 #include <QAction>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QCloseEvent>
+#include <QDesktopServices>
+#include <QDragEnterEvent>
+#include <QGuiApplication>
+#include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QMimeData>
+#include <QPushButton>
+#include <QSettings>
+#include <QSplitter>
+#include <QStackedWidget>
+#include <QStatusBar>
+#include <QToolBar>
+#include <QTreeView>
+#include <QUrl>
+#include <QVBoxLayout>
 
-namespace torrent {
+#include <algorithm>
+#include <array>
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+namespace torrent::gui {
+
+namespace {
+
+constexpr std::array all_filters = {Filter::all, Filter::downloading, Filter::finished,
+                                    Filter::paused, Filter::failed};
+
+QString filter_name(Filter filter) {
+    switch (filter) {
+    case Filter::all:
+        return MainWindow::tr("All");
+    case Filter::downloading:
+        return MainWindow::tr("Downloading");
+    case Filter::finished:
+        return MainWindow::tr("Finished");
+    case Filter::paused:
+        return MainWindow::tr("Paused");
+    case Filter::failed:
+        return MainWindow::tr("Failed");
+    }
+    return {};
+}
+
+// Magnet links and .torrent files in something that was dropped on the window.
+QStringList sources_in(const QMimeData& data) {
+    QStringList sources;
+    for (const QUrl& url : data.urls()) {
+        if (url.isLocalFile() && url.path().endsWith(".torrent", Qt::CaseInsensitive)) {
+            sources << url.toLocalFile();
+        } else if (is_magnet(url.toString())) {
+            sources << url.toString(QUrl::FullyEncoded);
+        }
+    }
+    if (sources.isEmpty() && is_magnet(data.text().trimmed())) {
+        sources << data.text().trimmed();
+    }
+    return sources;
+}
+
+} // namespace
+
+MainWindow::MainWindow(Backend& backend, QWidget* parent)
+    : QMainWindow(parent), backend_(backend), model_(new TorrentModel(this)),
+      shown_(new TorrentFilterModel(*model_, this)), list_(new QTreeView),
+      filters_(new QListWidget), pages_(new QStackedWidget), empty_title_(new QLabel),
+      empty_text_(new QLabel), empty_add_(new QPushButton(tr("Add torrent…"))),
+      retry_(new QPushButton(tr("Try again"))), details_(new DetailsPanel),
+      sides_(new QSplitter(Qt::Horizontal)), stack_(new QSplitter(Qt::Vertical)),
+      totals_(new QLabel) {
     setWindowTitle(tr("Torrent"));
-    resize(960, 600);
+    setAcceptDrops(true);
+    resize(1280, 720);
+    create_actions();
+    create_list();
 
-    auto* const empty = new QLabel(tr("No torrents yet"), this);
-    empty->setObjectName("emptyState");
-    empty->setAlignment(Qt::AlignCenter);
-    setCentralWidget(empty);
+    filters_->setObjectName("filters");
+    filters_->setFrameShape(QFrame::NoFrame);
+    for (const Filter filter : all_filters) {
+        auto* const item = new QListWidgetItem(filter_name(filter), filters_);
+        item->setSizeHint(QSize(0, filters_->fontMetrics().height() + 12));
+    }
+    filters_->setCurrentRow(0);
+    connect(filters_, &QListWidget::currentRowChanged, this, [this](int row) {
+        shown_->set_filter(all_filters.at(static_cast<std::size_t>(std::max(row, 0))));
+        update_page();
+    });
+
+    auto* const empty = new QWidget;
+    auto* const empty_layout = new QVBoxLayout(empty);
+    empty_title_->setObjectName("emptyState");
+    empty_title_->setAlignment(Qt::AlignCenter);
+    QFont title = empty_title_->font();
+    title.setPointSizeF(title.pointSizeF() * 1.4);
+    empty_title_->setFont(title);
+    empty_text_->setAlignment(Qt::AlignCenter);
+    empty_text_->setTextFormat(Qt::PlainText);
+    connect(empty_add_, &QPushButton::clicked, add_, &QAction::trigger);
+    connect(retry_, &QPushButton::clicked, this, [this] {
+        problem_.clear();
+        update_page();
+        backend_.start();
+    });
+    empty_layout->addStretch();
+    empty_layout->addWidget(empty_title_);
+    empty_layout->addWidget(empty_text_);
+    empty_layout->addSpacing(8);
+    empty_layout->addWidget(empty_add_, 0, Qt::AlignCenter);
+    empty_layout->addWidget(retry_, 0, Qt::AlignCenter);
+    empty_layout->addStretch();
+    pages_->addWidget(empty);
+    pages_->addWidget(list_);
+
+    stack_->addWidget(pages_);
+    stack_->addWidget(details_);
+    stack_->setStretchFactor(0, 1);
+    stack_->setChildrenCollapsible(false);
+    stack_->setSizes({420, 220});
+    sides_->addWidget(filters_);
+    sides_->addWidget(stack_);
+    sides_->setStretchFactor(1, 1);
+    sides_->setChildrenCollapsible(false);
+    sides_->setSizes({160, 1120});
+    setCentralWidget(sides_);
+    statusBar()->addPermanentWidget(totals_);
+    restore_layout();
+
+    connect(details_, &DetailsPanel::wanted_changed, &backend_, &Backend::set_wanted);
+    connect(&backend_, &Backend::torrents_changed, this, &MainWindow::show_torrents);
+    connect(&backend_, &Backend::files_changed, details_, &DetailsPanel::set_files);
+    connect(&backend_, &Backend::peers_changed, details_, &DetailsPanel::set_peers);
+    connect(&backend_, &Backend::connection_changed, this, [this](bool, const QString& problem) {
+        problem_ = problem;
+        update_page();
+        update_actions();
+    });
+    connect(&backend_, &Backend::failed, this, [this](const QString& message) {
+        auto* const box = new QMessageBox(QMessageBox::Warning, tr("Torrent"),
+                                          display_text(message), QMessageBox::Ok, this);
+        box->setTextFormat(Qt::PlainText);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+    });
+    show_torrents({});
+    update_actions();
+}
+
+void MainWindow::create_actions() {
+    add_ = new QAction(icon(Icon::add), tr("&Add torrent…"), this);
+    add_->setIconText(tr("Add"));
+    add_->setShortcut(QKeySequence::Open);
+    connect(add_, &QAction::triggered, this, &MainWindow::add_from_clipboard);
+    resume_ = new QAction(icon(Icon::resume), tr("&Resume"), this);
+    connect(resume_, &QAction::triggered, this, [this] { backend_.resume(selected_ids()); });
+    pause_ = new QAction(icon(Icon::pause), tr("&Pause"), this);
+    connect(pause_, &QAction::triggered, this, [this] { backend_.pause(selected_ids()); });
+    remove_ = new QAction(icon(Icon::remove), tr("Re&move…"), this);
+    remove_->setIconText(tr("Remove"));
+    connect(remove_, &QAction::triggered, this, &MainWindow::remove_selected);
+    open_folder_ = new QAction(icon(Icon::folder), tr("Open &folder"), this);
+    connect(open_folder_, &QAction::triggered, this, &MainWindow::open_folder);
+    settings_ = new QAction(icon(Icon::settings), tr("&Settings…"), this);
+    settings_->setIconText(tr("Settings"));
+    settings_->setShortcut(QKeySequence::Preferences);
+    settings_->setMenuRole(QAction::PreferencesRole);
+    connect(settings_, &QAction::triggered, this, &MainWindow::edit_settings);
+    // Only in the list, so that Delete still works in text fields.
+    remove_->setShortcut(QKeySequence::Delete);
+    remove_->setShortcutContext(Qt::WidgetShortcut);
+    list_->addAction(remove_);
 
     QMenu* const file = menuBar()->addMenu(tr("&File"));
+    file->addAction(add_);
+    file->addSeparator();
+    file->addAction(settings_);
+    file->addSeparator();
     QAction* const quit = file->addAction(tr("&Quit"), this, &QWidget::close);
     quit->setShortcut(QKeySequence::Quit);
     quit->setMenuRole(QAction::QuitRole);
+
+    QMenu* const torrent = menuBar()->addMenu(tr("&Torrent"));
+    torrent->addActions({resume_, pause_, open_folder_});
+    torrent->addSeparator();
+    torrent->addAction(remove_);
 
     QMenu* const help = menuBar()->addMenu(tr("&Help"));
     QAction* const about = help->addAction(tr("&About Torrent"), this, &MainWindow::show_about);
@@ -31,6 +208,248 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     QAction* const about_qt = help->addAction(tr("About &Qt"));
     about_qt->setMenuRole(QAction::AboutQtRole);
     connect(about_qt, &QAction::triggered, this, [this] { QMessageBox::aboutQt(this); });
+
+    QToolBar* const bar = addToolBar(tr("Toolbar"));
+    bar->setObjectName("toolbar");
+    bar->setMovable(false);
+    bar->setIconSize(QSize(20, 20));
+    bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    bar->addAction(add_);
+    bar->addSeparator();
+    bar->addActions({resume_, pause_, remove_});
+    bar->addSeparator();
+    bar->addAction(settings_);
+    auto* const space = new QWidget;
+    space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    bar->addWidget(space);
+    auto* const search = new QLineEdit;
+    search->setObjectName("search");
+    search->setPlaceholderText(tr("Search"));
+    search->setClearButtonEnabled(true);
+    search->setMaximumWidth(220);
+    // Otherwise it has the focus when the window opens, and takes keys meant for the list.
+    search->setFocusPolicy(Qt::ClickFocus);
+    auto* const find = new QAction(tr("&Find"), this);
+    find->setShortcut(QKeySequence::Find);
+    connect(find, &QAction::triggered, search, [search] {
+        search->setFocus();
+        search->selectAll();
+    });
+    torrent->addSeparator();
+    torrent->addAction(find);
+    connect(search, &QLineEdit::textChanged, this, [this](const QString& text) {
+        shown_->set_search(text);
+        update_page();
+    });
+    bar->addWidget(search);
+    // Without this the toolbar can be hidden from a menu, with no way to get it back.
+    setContextMenuPolicy(Qt::NoContextMenu);
+}
+
+void MainWindow::create_list() {
+    list_->setObjectName("torrents");
+    list_->setModel(shown_);
+    list_->setItemDelegateForColumn(
+        TorrentModel::progress,
+        new ProgressDelegate(TorrentModel::progress_role, TorrentModel::failed_role, list_));
+    list_->setRootIsDecorated(false);
+    list_->setUniformRowHeights(true);
+    list_->setAlternatingRowColors(true);
+    list_->setAllColumnsShowFocus(true);
+    list_->setFrameShape(QFrame::NoFrame);
+    list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    list_->setSortingEnabled(true);
+    list_->sortByColumn(TorrentModel::added, Qt::DescendingOrder);
+    list_->header()->setStretchLastSection(false);
+    const std::array widths = {250, 80, 150, 110, 90, 90, 90, 55, 55, 135};
+    for (int column = 0; column < TorrentModel::column_count; ++column) {
+        list_->header()->resizeSection(column, widths.at(static_cast<std::size_t>(column)));
+    }
+    list_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(list_, &QWidget::customContextMenuRequested, this, [this](const QPoint& point) {
+        if (list_->indexAt(point).isValid()) {
+            auto* const menu = new QMenu(this);
+            menu->setAttribute(Qt::WA_DeleteOnClose);
+            menu->addActions({resume_, pause_, open_folder_});
+            menu->addSeparator();
+            menu->addAction(remove_);
+            menu->popup(list_->viewport()->mapToGlobal(point));
+        }
+    });
+    connect(list_, &QAbstractItemView::doubleClicked, this, &MainWindow::open_folder);
+    connect(list_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
+            &MainWindow::selection_changed);
+}
+
+void MainWindow::restore_layout() {
+    const QSettings settings;
+    restoreGeometry(settings.value("window/geometry").toByteArray());
+    sides_->restoreState(settings.value("window/sides").toByteArray());
+    stack_->restoreState(settings.value("window/stack").toByteArray());
+    list_->header()->restoreState(settings.value("window/columns").toByteArray());
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    QSettings settings;
+    settings.setValue("window/geometry", saveGeometry());
+    settings.setValue("window/sides", sides_->saveState());
+    settings.setValue("window/stack", stack_->saveState());
+    settings.setValue("window/columns", list_->header()->saveState());
+    QMainWindow::closeEvent(event);
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (add_->isEnabled() && !sources_in(*event->mimeData()).isEmpty()) {
+        event->acceptProposedAction();
+    }
+}
+
+void MainWindow::dropEvent(QDropEvent* event) {
+    event->acceptProposedAction();
+    for (const QString& source : sources_in(*event->mimeData())) {
+        open_add_dialog(source);
+    }
+}
+
+void MainWindow::show_torrents(const QList<Torrent>& torrents) {
+    model_->set_torrents(torrents);
+    qint64 down = 0;
+    qint64 up = 0;
+    std::array<int, all_filters.size()> counts{};
+    for (const Torrent& torrent : torrents) {
+        down += torrent.download_rate;
+        up += torrent.upload_rate;
+        for (std::size_t i = 0; i < all_filters.size(); ++i) {
+            counts.at(i) += matches(all_filters.at(i), torrent) ? 1 : 0;
+        }
+    }
+    for (std::size_t i = 0; i < all_filters.size(); ++i) {
+        filters_->item(static_cast<int>(i))
+            ->setText(tr("%1 (%2)").arg(filter_name(all_filters.at(i))).arg(counts.at(i)));
+    }
+    totals_->setText(tr("Download %1/s   Upload %2/s").arg(size_text(down), size_text(up)));
+    // A torrent can leave the current filter, so the selection may have changed too.
+    selection_changed();
+    update_page();
+}
+
+QList<Torrent> MainWindow::selected() const {
+    QList<Torrent> result;
+    for (const QModelIndex& index : list_->selectionModel()->selectedRows()) {
+        result.append(model_->at(shown_->mapToSource(index).row()));
+    }
+    return result;
+}
+
+QStringList MainWindow::selected_ids() const {
+    QStringList ids;
+    for (const Torrent& torrent : selected()) {
+        ids << torrent.id;
+    }
+    return ids;
+}
+
+void MainWindow::selection_changed() {
+    const QList<Torrent> torrents = selected();
+    const Torrent* const torrent = torrents.size() == 1 ? &torrents.first() : nullptr;
+    details_->set_torrent(torrent);
+    const QString id = torrent != nullptr ? torrent->id : QString();
+    if (id != watched_) {
+        watched_ = id;
+        backend_.watch(id);
+    }
+    update_actions();
+}
+
+void MainWindow::update_page() {
+    const bool connected = backend_.is_connected();
+    const bool any = !model_->torrents().isEmpty();
+    details_->setVisible(any);
+    pages_->setCurrentIndex(shown_->rowCount() > 0 ? 1 : 0);
+    empty_add_->setVisible(connected && !any);
+    retry_->setVisible(!connected && !problem_.isEmpty());
+    if (!connected) {
+        empty_title_->setText(problem_.isEmpty() ? tr("Connecting…") : tr("Not connected"));
+        empty_text_->setText(problem_);
+    } else if (!any) {
+        empty_title_->setText(tr("No torrents yet"));
+        empty_text_->setText(tr("Add a magnet link or a .torrent file, or drop one here."));
+    } else {
+        empty_title_->setText(tr("Nothing to show"));
+        empty_text_->setText(tr("No torrent matches this filter and search."));
+    }
+}
+
+void MainWindow::update_actions() {
+    const bool connected = backend_.is_connected();
+    const QList<Torrent> torrents = selected();
+    const auto stopped = [](const Torrent& torrent) {
+        return torrent.state == State::paused || torrent.state == State::failed;
+    };
+    add_->setEnabled(connected);
+    settings_->setEnabled(connected);
+    resume_->setEnabled(connected && std::any_of(torrents.begin(), torrents.end(), stopped));
+    pause_->setEnabled(connected && !std::all_of(torrents.begin(), torrents.end(), stopped));
+    remove_->setEnabled(connected && !torrents.isEmpty());
+    open_folder_->setEnabled(torrents.size() == 1);
+}
+
+void MainWindow::add_from_clipboard() {
+    const QString text = QGuiApplication::clipboard()->text().trimmed();
+    open_add_dialog(is_magnet(text) ? text : QString());
+}
+
+void MainWindow::open_add_dialog(const QString& source) {
+    auto* const dialog = new AddDialog(backend_, source, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog] { backend_.add(dialog->request()); });
+    dialog->open();
+}
+
+void MainWindow::remove_selected() {
+    const QList<Torrent> torrents = selected();
+    if (torrents.isEmpty()) {
+        return;
+    }
+    const QString question =
+        torrents.size() == 1
+            ? tr("Remove \"%1\" from the list?").arg(display_text(torrents.first().name))
+            : tr("Remove %1 torrents from the list?").arg(torrents.size());
+    auto* const box =
+        new QMessageBox(QMessageBox::Question, tr("Remove"), question, QMessageBox::Cancel, this);
+    box->setObjectName("removeBox");
+    box->setTextFormat(Qt::PlainText);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setCheckBox(new QCheckBox(tr("Also delete the downloaded files")));
+    QPushButton* const remove = box->addButton(tr("Remove"), QMessageBox::AcceptRole);
+    box->setDefaultButton(QMessageBox::Cancel);
+    // The list can change while the question is open, so remember what it was about.
+    connect(remove, &QPushButton::clicked, this, [this, box, ids = selected_ids()] {
+        backend_.remove(ids, box->checkBox()->isChecked());
+    });
+    box->open();
+}
+
+void MainWindow::open_folder() {
+    const QList<Torrent> torrents = selected();
+    if (torrents.size() == 1) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(torrents.first().folder));
+    }
+}
+
+void MainWindow::edit_settings() {
+    auto* const dialog = new SettingsDialog(backend_.settings(), saved_theme(), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog] {
+        if (dialog->settings() != backend_.settings()) {
+            backend_.save_settings(dialog->settings());
+        }
+        if (dialog->theme() != saved_theme()) {
+            save_theme(dialog->theme());
+            apply_theme(dialog->theme());
+        }
+    });
+    dialog->open();
 }
 
 void MainWindow::show_about() {
@@ -44,4 +463,4 @@ void MainWindow::show_about() {
                  QString::fromStdString(Engine::library_version())));
 }
 
-} // namespace torrent
+} // namespace torrent::gui
