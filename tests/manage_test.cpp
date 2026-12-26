@@ -106,3 +106,56 @@ TEST_CASE("changes settings from the command line") {
     CHECK(cli.run({"service", "stop"}).code == 0);
     CHECK(cli.run({"service", "status"}).code == 1);
 }
+
+TEST_CASE("changes the rules from the command line") {
+    const Seeder first(Files{{"a.bin", sample_data(100'000)}});
+    const Seeder second(Files{{"b.bin", sample_data(100'001)}});
+    const CommandLine cli;
+
+    const Output changed = cli.run({"settings", "--max-downloads", "1", "--seed-ratio", "1.5",
+                                    "--seed-time", "2d", "--watch-folder", "none"});
+    CHECK(has(changed.text, "1.5"));
+    CHECK(has(changed.text, "2 d"));
+    CHECK(cli.run({"settings", "--max-downloads", "-1"}).code != 0);
+
+    CHECK(has(cli.run({"queue"}).text, "Nothing is left"));
+    for (const Seeder* const seeder : {&first, &second}) {
+        REQUIRE(cli.run({"add", QString::fromStdString(seeder->torrent_file())}).code == 0);
+    }
+    const auto ids = [&] {
+        const auto queue =
+            QJsonDocument::fromJson(QByteArray::fromStdString(cli.run({"queue", "--json"}).text));
+        QStringList result;
+        for (const auto& torrent : queue.array()) {
+            result.append(torrent.toObject().value("id").toString());
+        }
+        return result;
+    };
+    const QStringList before = ids();
+    REQUIRE(before.size() == 2);
+    CHECK(has(cli.run({"queue", before[1], "top"}).text, "place 1"));
+    CHECK(ids() == QStringList{before[1], before[0]});
+    CHECK(cli.run({"queue", before[1], "down"}).code == 0);
+    CHECK(ids() == before);
+    CHECK(cli.run({"queue", before[1], "sideways"}).code == 1);
+    CHECK(cli.run({"queue", before[1]}).code != 0);
+
+    CHECK(has(cli.run({"limits", before[0]}).text, "as in"));
+    const Output own = cli.run({"limits", before[0], "--upload-limit", "2M", "--seed-time", "90m"});
+    CHECK(has(own.text, "2.0 MiB/s"));
+    CHECK(has(own.text, "1.5")); // the ratio from the settings
+    CHECK(has(own.text, "90 min"));
+    CHECK(has(cli.run({"limits", before[0], "--seed-default"}).text, "as in"));
+
+    CHECK(has(cli.run({"schedule"}).text, "empty"));
+    CHECK(cli.run({"schedule", "add", "--from", "09:00", "--to", "17:00"}).code == 1);
+    CHECK(has(cli.run({"schedule", "add", "--days", "mon-fri", "--from", "09:00", "--to", "17:00",
+                       "--download-limit", "500K"})
+                  .text,
+              "09:00 - 17:00"));
+    CHECK(cli.run({"schedule", "add", "--from", "00:00", "--to", "24:00", "--pause"}).code == 0);
+    CHECK(has(cli.run({"schedule"}).text, "pause everything"));
+    CHECK(cli.run({"schedule", "remove", "3"}).code == 1);
+    CHECK(cli.run({"schedule", "remove", "1"}).code == 0);
+    CHECK(has(cli.run({"list"}).text, "The schedule has paused"));
+}

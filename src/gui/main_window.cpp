@@ -5,6 +5,7 @@
 #include "gui/details_panel.h"
 #include "gui/format.h"
 #include "gui/icons.h"
+#include "gui/limits_dialog.h"
 #include "gui/progress_delegate.h"
 #include "gui/settings_dialog.h"
 #include "gui/theme.h"
@@ -86,7 +87,7 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
       empty_text_(new QLabel), empty_add_(new QPushButton(tr("Add torrent…"))),
       retry_(new QPushButton(tr("Try again"))), details_(new DetailsPanel),
       sides_(new QSplitter(Qt::Horizontal)), stack_(new QSplitter(Qt::Vertical)),
-      totals_(new QLabel) {
+      totals_(new QLabel), rules_(new QLabel) {
     setWindowTitle(tr("Torrent"));
     setAcceptDrops(true);
     resize(1280, 720);
@@ -141,6 +142,11 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
     sides_->setChildrenCollapsible(false);
     sides_->setSizes({160, 1120});
     setCentralWidget(sides_);
+    rules_->setObjectName("rulesStatus");
+    rules_->setTextFormat(Qt::PlainText);
+    // Ignores the length of the text, so that a long one does not widen the window.
+    rules_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    statusBar()->addWidget(rules_, 1);
     statusBar()->addPermanentWidget(totals_);
     restore_layout();
 
@@ -148,6 +154,8 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
     connect(&backend_, &Backend::torrents_changed, this, &MainWindow::show_torrents);
     connect(&backend_, &Backend::files_changed, details_, &DetailsPanel::set_files);
     connect(&backend_, &Backend::peers_changed, details_, &DetailsPanel::set_peers);
+    connect(&backend_, &Backend::rules_status_changed, this, &MainWindow::show_rules_status);
+    connect(&backend_, &Backend::limits_received, this, &MainWindow::edit_limits);
     connect(&backend_, &Backend::connection_changed, this, [this](bool, const QString& problem) {
         problem_ = problem;
         update_page();
@@ -161,6 +169,7 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
         box->open();
     });
     show_torrents({});
+    show_rules_status(backend_.rules_status());
     update_actions();
 }
 
@@ -178,6 +187,20 @@ void MainWindow::create_actions() {
     connect(remove_, &QAction::triggered, this, &MainWindow::remove_selected);
     open_folder_ = new QAction(icon(Icon::folder), tr("Open &folder"), this);
     connect(open_folder_, &QAction::triggered, this, &MainWindow::open_folder);
+    queue_ = new QMenu(tr("&Queue"), this);
+    queue_->addAction(tr("Move to the &top"), this, [this] { move_selected(0); });
+    queue_->addAction(tr("Move &up"), this,
+                      [this] { move_selected(selected().first().queue_position - 1); });
+    queue_->addAction(tr("Move &down"), this,
+                      [this] { move_selected(selected().first().queue_position + 1); });
+    queue_->addAction(tr("Move to the &bottom"), this,
+                      [this] { move_selected(static_cast<int>(model_->torrents().size())); });
+    limits_ = new QAction(tr("&Limits…"), this);
+    connect(limits_, &QAction::triggered, this, [this] {
+        const QString id = selected().first().id;
+        limits_wanted_ = id; // its own copy, because edit_limits() clears this one
+        backend_.ask_limits(id);
+    });
     settings_ = new QAction(icon(Icon::settings), tr("&Settings…"), this);
     settings_->setIconText(tr("Settings"));
     settings_->setShortcut(QKeySequence::Preferences);
@@ -198,7 +221,7 @@ void MainWindow::create_actions() {
     quit->setMenuRole(QAction::QuitRole);
 
     QMenu* const torrent = menuBar()->addMenu(tr("&Torrent"));
-    torrent->addActions({resume_, pause_, open_folder_});
+    torrent->addActions({resume_, pause_, open_folder_, queue_->menuAction(), limits_});
     torrent->addSeparator();
     torrent->addAction(remove_);
 
@@ -261,7 +284,7 @@ void MainWindow::create_list() {
     list_->setSortingEnabled(true);
     list_->sortByColumn(TorrentModel::added, Qt::DescendingOrder);
     list_->header()->setStretchLastSection(false);
-    const std::array widths = {250, 80, 150, 110, 90, 90, 90, 55, 55, 135};
+    const std::array widths = {205, 80, 150, 110, 90, 90, 90, 55, 55, 135, 55};
     for (int column = 0; column < TorrentModel::column_count; ++column) {
         list_->header()->resizeSection(column, widths.at(static_cast<std::size_t>(column)));
     }
@@ -270,7 +293,7 @@ void MainWindow::create_list() {
         if (list_->indexAt(point).isValid()) {
             auto* const menu = new QMenu(this);
             menu->setAttribute(Qt::WA_DeleteOnClose);
-            menu->addActions({resume_, pause_, open_folder_});
+            menu->addActions({resume_, pause_, open_folder_, queue_->menuAction(), limits_});
             menu->addSeparator();
             menu->addAction(remove_);
             menu->popup(list_->viewport()->mapToGlobal(point));
@@ -392,6 +415,8 @@ void MainWindow::update_actions() {
     pause_->setEnabled(connected && !std::all_of(torrents.begin(), torrents.end(), stopped));
     remove_->setEnabled(connected && !torrents.isEmpty());
     open_folder_->setEnabled(torrents.size() == 1);
+    queue_->setEnabled(connected && torrents.size() == 1 && torrents.first().queue_position >= 0);
+    limits_->setEnabled(connected && torrents.size() == 1);
 }
 
 void MainWindow::add_from_clipboard() {
@@ -428,6 +453,47 @@ void MainWindow::remove_selected() {
         backend_.remove(ids, box->checkBox()->isChecked());
     });
     box->open();
+}
+
+void MainWindow::move_selected(int position) {
+    int length = 0;
+    for (const Torrent& torrent : model_->torrents()) {
+        length += torrent.queue_position >= 0 ? 1 : 0;
+    }
+    const Torrent torrent = selected().first();
+    const int place = std::clamp(position, 0, std::max(length - 1, 0));
+    if (place != torrent.queue_position) {
+        backend_.move_in_queue(torrent.id, place);
+    }
+}
+
+void MainWindow::edit_limits(const QString& id, const TorrentLimits& limits) {
+    const Torrent* const torrent = model_->find(id);
+    if (id != limits_wanted_ || torrent == nullptr) {
+        return;
+    }
+    limits_wanted_.clear();
+    auto* const dialog = new LimitsDialog(torrent->name, limits, backend_.settings().seeding, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::accepted, this, [this, dialog, id, limits] {
+        if (dialog->limits() != limits) {
+            backend_.set_limits(id, dialog->limits());
+        }
+    });
+    dialog->open();
+}
+
+void MainWindow::show_rules_status(const RulesStatus& status) {
+    QStringList parts;
+    if (status.paused) {
+        parts << tr("The schedule has paused all transfers.");
+    }
+    if (!status.watched_folder_problem.isEmpty()) {
+        parts << tr("Watched folder: %1").arg(display_text(status.watched_folder_problem));
+    }
+    const QString text = parts.join(" ");
+    rules_->setText(text);
+    rules_->setToolTip(text.toHtmlEscaped());
 }
 
 void MainWindow::open_folder() {

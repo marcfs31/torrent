@@ -42,6 +42,36 @@ TEST_CASE("values survive the trip through JSON") {
     Preview preview;
     preview.files = {{0, "a/b", 5, 0, true}, {3, "c", 6, 1, false}};
     CHECK(there_and_back(preview) == preview);
+
+    Settings settings;
+    settings.schedule = {{{0, 6}, 60, 1440, true, 0, 0}, {{2}, 0, 5, false, 7, 8}};
+    settings.seeding.ratio = 1.1;
+    settings.watched_folder = "/watched";
+    CHECK(there_and_back(settings) == settings);
+
+    TorrentLimits limits;
+    CHECK(there_and_back(limits) == limits);
+    limits.seeding = SeedingLimits{};
+    CHECK(there_and_back(limits) == limits);
+    limits.seeding = SeedingLimits{0.0, 90};
+    CHECK(there_and_back(limits) == limits);
+
+    const RulesStatus status{true, 1, 2, "Problem."};
+    CHECK(there_and_back(status) == status);
+}
+
+TEST_CASE("null clears a seeding limit and a missing one keeps it") {
+    SeedingLimits limits{2.0, 60};
+    from_json({{"minutes", QJsonValue()}}, limits);
+    CHECK(limits == SeedingLimits{2.0, {}});
+
+    TorrentLimits torrent;
+    torrent.seeding = limits;
+    from_json({{"upload_limit", 5}}, torrent);
+    CHECK(torrent.seeding == limits);
+    from_json({{"seeding", QJsonValue()}}, torrent);
+    CHECK_FALSE(torrent.seeding);
+    CHECK_THROWS_AS(from_json({{"seeding", 5}}, torrent), JsonError);
 }
 
 TEST_CASE("missing and unknown fields are fine, wrong types are not") {
@@ -79,6 +109,43 @@ TEST_CASE("reads speeds") {
     const std::string bad = GENERATE("", "-1", "fast", "5G", "9999999M", "nan", "1K2");
     INFO(bad);
     CHECK_THROWS_AS(parse_speed(bad), std::invalid_argument);
+}
+
+TEST_CASE("reads days") {
+    using torrent::cli::parse_days;
+    CHECK(parse_days("mon") == std::vector{0});
+    CHECK(parse_days("Mon-Fri,sun") == std::vector{0, 1, 2, 3, 4, 6});
+    CHECK(parse_days("sat-mon") == std::vector{0, 5, 6});
+    CHECK(parse_days("daily") == std::vector{0, 1, 2, 3, 4, 5, 6});
+    const std::string bad = GENERATE("", "monday", "mon-", "mon,,tue", "0");
+    INFO(bad);
+    CHECK_THROWS_AS(parse_days(bad), std::invalid_argument);
+}
+
+TEST_CASE("reads times of day") {
+    using torrent::cli::parse_time;
+    CHECK(parse_time("00:00") == 0);
+    CHECK(parse_time("9:05") == 545);
+    CHECK(parse_time("24:00") == 1440);
+    const std::string bad = GENERATE("", "9", "24:01", "25:00", "12:60", "12:5", "-1:00", "12:-5");
+    INFO(bad);
+    CHECK_THROWS_AS(parse_time(bad), std::invalid_argument);
+}
+
+TEST_CASE("reads seeding limits") {
+    using torrent::cli::parse_minutes;
+    using torrent::cli::parse_ratio;
+    CHECK(parse_minutes("90m") == 90);
+    CHECK(parse_minutes("12h") == 720);
+    CHECK(parse_minutes("2d") == 2880);
+    CHECK_FALSE(parse_minutes("none"));
+    CHECK(parse_ratio("1.5") == 1.5);
+    CHECK(parse_ratio("0") == 0.0);
+    CHECK_FALSE(parse_ratio("none"));
+    const std::string bad = GENERATE("", "-1", "m", "x", "-1d", "1.5.5", "99999999d");
+    INFO(bad);
+    CHECK_THROWS_AS(parse_minutes(bad), std::invalid_argument);
+    CHECK_THROWS_AS(parse_ratio(bad), std::invalid_argument);
 }
 
 TEST_CASE("the socket name does not depend on how the folder is written") {

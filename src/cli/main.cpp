@@ -27,6 +27,7 @@ int run(int argc, char** argv) {
 
     std::function<int()> action;
     torrent::cli::add_manage_commands(app, action);
+    torrent::cli::add_rules_commands(app, action);
 
     torrent::cli::GetOptions options;
     CLI::App* const get_command =

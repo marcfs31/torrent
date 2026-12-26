@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QStandardPaths>
@@ -90,6 +91,7 @@ api::Torrent to_api(const Engine::Id& id, const Status& status) {
     torrent.peers = status.peers;
     torrent.added_at = status.added_at;
     torrent.seeding_seconds = status.seeding_seconds;
+    torrent.queue_position = status.queue_position;
     return torrent;
 }
 
@@ -132,6 +134,80 @@ void check_source(const QString& source) {
     }
 }
 
+SeedingLimits to_limits(const api::SeedingLimits& from) {
+    SeedingLimits limits;
+    limits.ratio = from.ratio;
+    if (from.minutes) {
+        limits.time = std::chrono::minutes(*from.minutes);
+    }
+    return limits;
+}
+
+api::SeedingLimits to_api(const SeedingLimits& from) {
+    api::SeedingLimits limits;
+    limits.ratio = from.ratio;
+    if (from.time) {
+        limits.minutes = static_cast<int>(from.time->count());
+    }
+    return limits;
+}
+
+Rules to_rules(const api::Settings& settings) {
+    Rules rules;
+    rules.queue = {settings.max_active_downloads, settings.max_active_seeds};
+    rules.speed = {settings.download_limit, settings.upload_limit};
+    rules.seeding = to_limits(settings.seeding);
+    for (const api::ScheduleEntry& from : settings.schedule) {
+        ScheduleEntry entry;
+        for (const int day : from.days) {
+            if (day < 0 || day > 6) {
+                bad_request("The days of the schedule go from 0 for Monday to 6 for Sunday.");
+            }
+            entry.days.at(static_cast<std::size_t>(day)) = true;
+        }
+        entry.start = from.start;
+        entry.end = from.end;
+        entry.pause = from.pause;
+        entry.speed = {from.download_limit, from.upload_limit};
+        rules.schedule.push_back(entry);
+    }
+    return rules;
+}
+
+std::string to_text(const QJsonObject& json) {
+    return QJsonDocument(json).toJson(QJsonDocument::Compact).toStdString();
+}
+
+QJsonObject from_text(const std::string& text) {
+    return QJsonDocument::fromJson(QByteArray::fromStdString(text)).object();
+}
+
+// How the rules of one torrent are stored.
+std::string to_text(const TorrentRules& rules) {
+    QJsonObject json;
+    if (rules.seeding) {
+        json.insert("seeding", api::to_json(to_api(*rules.seeding)));
+    }
+    if (rules.stopped_by) {
+        json.insert("stopped_by", api::to_json(to_api(*rules.stopped_by)));
+    }
+    return to_text(json);
+}
+
+TorrentRules to_torrent_rules(const std::string& text) {
+    const QJsonObject json = from_text(text);
+    const auto read = [&](const char* key, std::optional<SeedingLimits>& limits) {
+        if (json.contains(QLatin1String(key))) {
+            limits = to_limits(
+                api::parse<api::SeedingLimits>(json.value(QLatin1String(key)).toObject()));
+        }
+    };
+    TorrentRules rules;
+    read("seeding", rules.seeding);
+    read("stopped_by", rules.stopped_by);
+    return rules;
+}
+
 void check(const api::Settings& settings) {
     if (!QDir::isAbsolutePath(settings.download_folder)) {
         bad_request("The download folder has to be a full path.");
@@ -142,15 +218,20 @@ void check(const api::Settings& settings) {
     if (settings.listen_port < 0 || settings.listen_port > 65535) {
         bad_request("The port has to be between 0 and 65535.");
     }
+    if (!settings.watched_folder.isEmpty() && !QDir::isAbsolutePath(settings.watched_folder)) {
+        bad_request("The watched folder has to be a full path.");
+    }
+    if (const std::string problem = problem_with(to_rules(settings)); !problem.empty()) {
+        bad_request(QString::fromStdString(problem));
+    }
 }
 
 api::Settings load_settings(const Database& database) {
     api::Settings settings;
     settings.download_folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    const std::string stored = database.setting("general");
     try {
         api::Settings loaded = settings;
-        api::from_json(QJsonDocument::fromJson(QByteArray::fromStdString(stored)).object(), loaded);
+        api::from_json(from_text(database.setting("general")), loaded);
         check(loaded);
         return loaded;
     } catch (const std::exception&) {
@@ -166,13 +247,9 @@ Service::Service(const QString& data_folder, QObject* parent)
       database_((data_folder + "/torrents.db").toStdString()), settings_(load_settings(database_)),
       engine_(to_engine_options(settings_)) {
     add_handlers();
-    for (const auto& [id, data] : database_.torrents()) {
-        try {
-            engine_.load(id, data);
-        } catch (const EngineError& error) {
-            qWarning("Skipped torrent %s. %s", id.c_str(), error.what());
-        }
-    }
+    change_rules();
+    apply_rules(); // first, so that nothing starts that the schedule or the queue holds back
+    load_torrents();
     server_.setSocketOptions(QLocalServer::UserAccessOption);
     connect(&server_, &QLocalServer::newConnection, this, &Service::accept);
 
@@ -183,6 +260,11 @@ Service::Service(const QString& data_folder, QObject* parent)
     refresh_timer_.setInterval(1s);
     connect(&save_timer_, &QTimer::timeout, this, [this] { engine_.save_changed(); });
     save_timer_.start(60s);
+    connect(&rules_timer_, &QTimer::timeout, this, [this] {
+        apply_rules();
+        check_watched_folder();
+    });
+    rules_timer_.start(2s);
     stop_timer_.setSingleShot(true);
     connect(&stop_timer_, &QTimer::timeout, this, [this] {
         qWarning("Some torrents took too long to save.");
@@ -358,6 +440,25 @@ void Service::add_handlers() {
                             const QJsonObject&) { answer(request, api::to_json(settings_)); }},
         {"set_settings",
          [this](const auto& request, const auto& params) { set_settings(request, params); }},
+        {"rules_status",
+         [this](const Request& request, const QJsonObject&) {
+             answer(request, api::to_json(rules_status_));
+         }},
+        {"move_in_queue",
+         [this](const Request& request, const QJsonObject& params) {
+             int position = 0;
+             api::read(params, "position", position);
+             engine_.move_in_queue(read_id(params), position);
+             store_queue();
+             engine_.refresh();
+             answer(request, {});
+         }},
+        {"torrent_limits",
+         [this](const Request& request, const QJsonObject& params) {
+             answer(request, api::to_json(torrent_limits(read_id(params))));
+         }},
+        {"set_torrent_limits",
+         [this](const auto& request, const auto& params) { set_torrent_limits(request, params); }},
         {"cancel", [this](const auto& request, const auto& params) { cancel(request, params); }},
         {"shutdown",
          [this](const Request& request, const QJsonObject&) {
@@ -452,6 +553,7 @@ void Service::remove(const Request& request, const QJsonObject& params) {
         }
         engine_.remove(id.toStdString(), delete_files);
         database_.remove_torrent(id.toStdString());
+        rules_.forget(id.toStdString());
         published_.remove(id);
     }
     send_event("torrents_removed", {{"ids", QJsonArray::fromStringList(ids)}});
@@ -485,14 +587,189 @@ void Service::set_settings(const Request& request, const QJsonObject& params) {
     api::from_json(params, changed);
     check(changed);
     if (changed != settings_) {
-        database_.store_setting(
-            "general",
-            QJsonDocument(api::to_json(changed)).toJson(QJsonDocument::Compact).toStdString());
+        database_.store_setting("general", to_text(api::to_json(changed)));
         settings_ = changed;
-        engine_.set_options(to_engine_options(settings_));
+        EngineOptions options = to_engine_options(settings_);
+        // The schedule may have replaced the usual limits. apply_rules() sets the new ones.
+        options.download_limit = rules_.speed().download;
+        options.upload_limit = rules_.speed().upload;
+        engine_.set_options(options);
+        change_rules();
+        apply_rules();
         send_event("settings_changed", api::to_json(settings_));
     }
     answer(request, api::to_json(settings_));
+}
+
+api::TorrentLimits Service::torrent_limits(const Engine::Id& id) const {
+    const SpeedLimits speed = engine_.speed_limits(id);
+    api::TorrentLimits limits;
+    limits.download_limit = speed.download;
+    limits.upload_limit = speed.upload;
+    if (const auto seeding = rules_.torrent(id).seeding) {
+        limits.seeding = to_api(*seeding);
+    }
+    return limits;
+}
+
+void Service::set_torrent_limits(const Request& request, const QJsonObject& params) {
+    const Engine::Id id = read_id(params);
+    api::TorrentLimits limits = torrent_limits(id);
+    api::from_json(params, limits);
+    if (limits.download_limit < 0 || limits.upload_limit < 0) {
+        bad_request("A speed limit cannot be negative.");
+    }
+    TorrentRules rules = rules_.torrent(id);
+    rules.seeding.reset();
+    if (limits.seeding) {
+        rules.seeding = to_limits(*limits.seeding);
+        if (const std::string problem = problem_with(*rules.seeding); !problem.empty()) {
+            bad_request(QString::fromStdString(problem));
+        }
+    }
+    rules_.set_torrent(id, rules);
+    store_rules(id);
+    engine_.set_speed_limits(id, {limits.download_limit, limits.upload_limit});
+    apply_rules();
+    answer(request, api::to_json(torrent_limits(id)));
+}
+
+void Service::load_torrents() {
+    auto torrents = database_.torrents();
+    // The queue follows the order in which torrents are loaded. Those that were added after it
+    // was last changed go to the end.
+    const QJsonArray queue =
+        QJsonDocument::fromJson(QByteArray::fromStdString(database_.setting("queue"))).array();
+    QHash<QString, qsizetype> places;
+    for (qsizetype place = 0; place < queue.size(); ++place) {
+        places.insert(queue.at(place).toString(), place);
+    }
+    std::stable_sort(torrents.begin(), torrents.end(), [&](const auto& a, const auto& b) {
+        return places.value(QString::fromStdString(a.first), queue.size()) <
+               places.value(QString::fromStdString(b.first), queue.size());
+    });
+    for (const auto& [id, data] : torrents) {
+        try {
+            engine_.load(id, data);
+        } catch (const EngineError& error) {
+            qWarning("Skipped torrent %s. %s", id.c_str(), error.what());
+            continue;
+        }
+        try {
+            rules_.set_torrent(id, to_torrent_rules(database_.rules(id)));
+        } catch (const std::exception& error) {
+            qWarning("Skipped the rules of torrent %s. %s", id.c_str(), error.what());
+        }
+    }
+}
+
+void Service::store_rules(const Engine::Id& id) {
+    database_.store_rules(id, to_text(rules_.torrent(id)));
+}
+
+void Service::store_queue() {
+    std::vector<std::pair<int, Engine::Id>> queue;
+    for (const auto& [id, status] : engine_.statuses()) {
+        if (status.queue_position >= 0) {
+            queue.emplace_back(status.queue_position, id);
+        }
+    }
+    std::sort(queue.begin(), queue.end());
+    QJsonArray ids;
+    for (const auto& [position, id] : queue) {
+        ids.append(QString::fromStdString(id));
+    }
+    database_.store_setting("queue",
+                            QJsonDocument(ids).toJson(QJsonDocument::Compact).toStdString());
+}
+
+void Service::change_rules() {
+    rules_.set_rules(to_rules(settings_));
+    const std::filesystem::path folder = to_path(settings_.watched_folder);
+    if (folder.empty()) {
+        watched_.reset();
+    } else if (!watched_ || watched_->folder() != folder) {
+        watched_.emplace(folder);
+    } else {
+        return;
+    }
+    watched_problems_.clear();
+    api::RulesStatus status = rules_status_;
+    status.watched_folder_problem.clear();
+    set_rules_status(status);
+}
+
+void Service::apply_rules() {
+    const std::vector<Engine::Id> stopped =
+        rules_.tick(local_time(std::chrono::system_clock::now()));
+    for (const Engine::Id& id : stopped) {
+        try {
+            store_rules(id);
+        } catch (const DatabaseError& error) {
+            qWarning("Could not store the rules of torrent %s. %s", id.c_str(), error.what());
+        }
+    }
+    if (!stopped.empty()) {
+        engine_.refresh();
+    }
+    api::RulesStatus status = rules_status_;
+    status.paused = rules_.paused_by_schedule();
+    status.download_limit = rules_.speed().download;
+    status.upload_limit = rules_.speed().upload;
+    set_rules_status(status);
+}
+
+void Service::check_watched_folder() {
+    if (!watched_) {
+        return;
+    }
+    api::RulesStatus status = rules_status_;
+    status.watched_folder_problem.clear();
+    try {
+        for (const std::filesystem::path& file : watched_->poll()) {
+            add_watched(*watched_, file);
+        }
+    } catch (const EngineError& error) {
+        status.watched_folder_problem = QString::fromUtf8(error.what());
+    }
+    watched_problems_.removeIf([](const QMap<QString, QString>::iterator& problem) {
+        return !QFileInfo::exists(problem.key());
+    });
+    if (status.watched_folder_problem.isEmpty() && !watched_problems_.isEmpty()) {
+        const auto problem = watched_problems_.cbegin();
+        status.watched_folder_problem =
+            "Could not add " + QFileInfo(problem.key()).fileName() + ". " + problem.value();
+    }
+    set_rules_status(status);
+}
+
+void Service::add_watched(WatchedFolder& watched, const std::filesystem::path& file) {
+    const QString path = QString::fromStdU16String(file.u16string());
+    watched_problems_.remove(path);
+    try {
+        const std::string source = path.toStdString();
+        // A torrent that is already in the list needs nothing more.
+        if (!engine_.contains(engine_.open_preview(source, {}))) {
+            AddOptions options;
+            options.folder = to_path(settings_.download_folder);
+            engine_.add(source, options);
+            handle_events(); // stores it before the file is renamed
+            engine_.refresh();
+        }
+        if (!watched.added(file)) {
+            qWarning("Could not rename %s after adding it.", qPrintable(path));
+        }
+    } catch (const EngineError& error) {
+        watched.failed(file);
+        watched_problems_.insert(path, QString::fromUtf8(error.what()));
+    }
+}
+
+void Service::set_rules_status(const api::RulesStatus& status) {
+    if (status != rules_status_) {
+        rules_status_ = status;
+        send_event("rules_status_changed", api::to_json(status));
+    }
 }
 
 void Service::cancel(const Request& request, const QJsonObject& params) {
@@ -586,6 +863,7 @@ void Service::stop() {
     server_.close(); // a new service can take over the socket once this one is gone
     refresh_timer_.stop();
     save_timer_.stop();
+    rules_timer_.stop();
     engine_.save_changed();
     stop_timer_.start(10s);
     QMetaObject::invokeMethod(this, &Service::handle_events, Qt::QueuedConnection);

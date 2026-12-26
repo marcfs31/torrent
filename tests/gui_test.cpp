@@ -2,8 +2,10 @@
 #include "gui/details_panel.h"
 #include "gui/file_tree.h"
 #include "gui/format.h"
+#include "gui/limits_dialog.h"
 #include "gui/main_window.h"
 #include "gui/sample_backend.h"
+#include "gui/schedule_editor.h"
 #include "gui/service_backend.h"
 #include "gui/settings_dialog.h"
 #include "gui/torrent_model.h"
@@ -17,6 +19,8 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QDeadlineTimer>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
@@ -24,10 +28,13 @@
 #include <QLocalSocket>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTimeEdit>
 #include <QTreeView>
+#include <QTreeWidget>
 
 #include <algorithm>
 #include <functional>
@@ -63,8 +70,10 @@ Torrent make_torrent(const QString& id, State state = State::downloading) {
 
 QAction* action(const MainWindow& window, const QString& text) {
     const auto actions = window.findChildren<QAction*>();
-    const auto found = std::find_if(actions.begin(), actions.end(),
-                                    [&](const QAction* a) { return a->iconText() == text; });
+    // Not iconText() alone: whether it keeps a "…" at the end depends on the Qt version.
+    const auto found = std::find_if(actions.begin(), actions.end(), [&](const QAction* a) {
+        return a->iconText().remove("…") == text;
+    });
     REQUIRE(found != actions.end());
     return *found;
 }
@@ -147,6 +156,8 @@ private:
             const QList<File> files = {{.path = "x", .size = 1},
                                        {.index = 1, .path = "y", .size = 1}};
             result = {{"files", torrent::api::list_to_json(files)}};
+        } else if (method == "rules_status") {
+            result = to_json(torrent::api::RulesStatus{true, 0, 0, {}});
         } else if (method == "peers") {
             result = {{"peers", QJsonArray()}};
         } else if (method == "set_wanted_files") {
@@ -312,6 +323,118 @@ TEST_CASE("settings dialog returns what was entered") {
     CHECK(dialog.settings().download_limit == 2000 * 1024);
 }
 
+TEST_CASE("settings dialog changes the rules") {
+    Settings before;
+    before.download_folder = "/downloads";
+    before.seeding.ratio = 1.234; // more decimals than the box shows
+    before.seeding.minutes = 90;
+    before.schedule = {{{0, 1}, 60, 120, false, 5000, 0}, {{6}, 0, 1440, true, 0, 0}};
+    const SettingsDialog dialog(before, Theme::system);
+    CHECK(dialog.settings() == before);
+
+    dialog.findChild<QSpinBox*>("maxDownloads")->setValue(0);
+    dialog.findChild<QCheckBox*>("useRatio")->setChecked(false);
+    dialog.findChild<QLineEdit*>("watchedFolder")->setText("/watched");
+    CHECK(dialog.settings().max_active_downloads == 0);
+    CHECK(dialog.settings().seeding == SeedingLimits{{}, 90});
+    CHECK(dialog.settings().watched_folder == "/watched");
+    auto* const save = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Save);
+    CHECK(save->isEnabled());
+    dialog.findChild<QLineEdit*>("watchedFolder")->setText("watched");
+    CHECK_FALSE(save->isEnabled());
+
+    auto* const list = dialog.findChild<QTreeWidget*>("schedule");
+    REQUIRE(list->topLevelItemCount() == 2);
+    list->setCurrentItem(list->topLevelItem(1));
+    dialog.findChild<QPushButton*>("moveUp")->click();
+    CHECK(dialog.settings().schedule == QList{before.schedule[1], before.schedule[0]});
+    dialog.findChild<QPushButton*>("removeEntry")->click();
+    CHECK(dialog.settings().schedule == QList{before.schedule[0]});
+    dialog.findChild<QPushButton*>("addEntry")->click();
+    auto* const entry = dialog.findChild<ScheduleEntryDialog*>();
+    REQUIRE(entry != nullptr);
+    entry->findChild<QRadioButton*>("pause")->setChecked(true);
+    entry->accept();
+    CHECK(dialog.settings().schedule.last() ==
+          ScheduleEntry{{0, 1, 2, 3, 4}, 540, 1020, true, 0, 0});
+}
+
+TEST_CASE("schedule entry dialog understands midnight") {
+    const ScheduleEntryDialog dialog({{0}, 0, 1440, true, 0, 0});
+    auto* const ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+    auto* const note = dialog.findChild<QLabel*>("nextDay");
+    CHECK(dialog.entry() == ScheduleEntry{{0}, 0, 1440, true, 0, 0});
+    CHECK(note->text() == "The whole day.");
+    dialog.findChild<QTimeEdit*>("from")->setTime({23, 0});
+    CHECK(dialog.entry().end == 1440);
+    CHECK(note->text().isEmpty());
+    dialog.findChild<QTimeEdit*>("to")->setTime({6, 30});
+    CHECK(dialog.entry().end == 390);
+    CHECK(note->text() == "Ends on the next day.");
+    dialog.findChild<QTimeEdit*>("to")->setTime({23, 0});
+    CHECK_FALSE(ok->isEnabled());
+    dialog.findChild<QTimeEdit*>("to")->setTime({23, 30});
+    CHECK(ok->isEnabled());
+    dialog.findChild<QCheckBox*>("day0")->setChecked(false);
+    CHECK_FALSE(ok->isEnabled());
+}
+
+TEST_CASE("schedule days are grouped") {
+    QLocale::setDefault(QLocale::c());
+    CHECK(days_text({0, 1, 2, 3, 4}) == "Mon - Fri");
+    CHECK(days_text({6, 5, 0}) == "Mon, Sat, Sun");
+    CHECK(days_text({0, 1, 2, 3, 4, 5, 6}) == "Every day");
+}
+
+TEST_CASE("window moves a download in the queue") {
+    const Fixture f;
+    f.select("Open Movies");
+    CHECK(f.torrent("Open Movies").queue_position == 0);
+    action(f.window, "Move down")->trigger();
+    CHECK(f.torrent("Open Movies").queue_position == 1);
+    CHECK(f.torrent("ubuntu-24.04.3-desktop-amd64.iso").queue_position == 0);
+    action(f.window, "Move to the bottom")->trigger();
+    CHECK(f.torrent("Open Movies").queue_position == 4);
+    action(f.window, "Move to the top")->trigger();
+    CHECK(f.torrent("Open Movies").queue_position == 0);
+    action(f.window, "Move up")->trigger();
+    CHECK(f.torrent("Open Movies").queue_position == 0);
+
+    f.select("debian-13.2.0-amd64-netinst.iso"); // finished
+    CHECK_FALSE(action(f.window, "Queue")->isEnabled());
+}
+
+TEST_CASE("window changes the limits of one torrent") {
+    Fixture f;
+    f.select("Open Movies");
+    action(f.window, "Limits")->trigger();
+    auto* const dialog = f.window.findChild<LimitsDialog*>();
+    REQUIRE(dialog != nullptr);
+    CHECK(dialog->limits() == TorrentLimits{});
+    dialog->findChild<QSpinBox*>("uploadLimit")->setValue(10);
+    dialog->findChild<QCheckBox*>("ownSeeding")->setChecked(true);
+    dialog->findChild<QCheckBox*>("useRatio")->setChecked(true);
+    dialog->findChild<QDoubleSpinBox*>("ratio")->setValue(0.5);
+    dialog->accept();
+
+    TorrentLimits stored;
+    QObject::connect(&f.backend, &Backend::limits_received, &f.window,
+                     [&](const QString&, const TorrentLimits& limits) { stored = limits; });
+    f.backend.ask_limits(f.torrent("Open Movies").id);
+    CHECK(stored == TorrentLimits{0, 10 * 1024, SeedingLimits{0.5, {}}});
+}
+
+TEST_CASE("window says when the schedule has paused everything") {
+    Fixture f;
+    auto* const label = f.window.findChild<QLabel*>("rulesStatus");
+    CHECK(label->text().isEmpty());
+    f.backend.set_rules_status({true, 0, 0, "Could not add x.torrent."});
+    CHECK(label->text().contains("paused all transfers"));
+    CHECK(label->text().contains("x.torrent"));
+    f.backend.set_rules_status({});
+    CHECK(label->text().isEmpty());
+}
+
 TEST_CASE("window pauses and resumes the selected torrent") {
     const Fixture f;
     f.select("Open Movies");
@@ -380,6 +503,7 @@ TEST_CASE("window follows the background service") {
     auto* const list = window.findChild<QTreeView*>("torrents");
     REQUIRE(wait_for([&] { return list->model()->rowCount() == 1; }));
     CHECK(backend.settings().download_folder == "/downloads");
+    CHECK(wait_for([&] { return backend.rules_status().paused; }));
 
     SECTION("shows files, and keeps a choice until the service has saved it") {
         list->setCurrentIndex(list->model()->index(0, 0));

@@ -5,9 +5,12 @@ qt_add_library(torrent_gui STATIC
     file_tree.cpp file_tree.h
     format.cpp format.h
     icons.cpp icons.h
+    limit_boxes.cpp limit_boxes.h
+    limits_dialog.cpp limits_dialog.h
     main_window.cpp main_window.h
     progress_delegate.cpp progress_delegate.h
     sample_backend.cpp sample_backend.h
+    schedule_editor.cpp schedule_editor.h
     service_backend.cpp service_backend.h
     settings_dialog.cpp settings_dialog.h
     theme.cpp theme.h

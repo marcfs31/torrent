@@ -238,6 +238,8 @@ void Client::received_event(const QString& event, const QJsonObject& data) {
         emit torrents_removed(ids);
     } else if (event == "settings_changed") {
         emit settings_changed(api::parse<api::Settings>(data));
+    } else if (event == "rules_status_changed") {
+        emit rules_status_changed(api::parse<api::RulesStatus>(data));
     }
 }
 
@@ -411,6 +413,34 @@ Client::RequestId Client::set_settings(const api::Settings& settings, QObject* c
     return call_for<api::Settings>(
         "set_settings", api::to_json(settings), context, std::move(reply),
         [](const QJsonObject& result) { return api::parse<api::Settings>(result); });
+}
+
+Client::RequestId Client::move_in_queue(const QString& id, int position, QObject* context,
+                                        Reply<api::Done> reply) {
+    return call_for_done("move_in_queue", {{"id", id}, {"position", position}}, context,
+                         std::move(reply));
+}
+
+Client::RequestId Client::torrent_limits(const QString& id, QObject* context,
+                                         Reply<api::TorrentLimits> reply) {
+    return call_for<api::TorrentLimits>(
+        "torrent_limits", {{"id", id}}, context, std::move(reply),
+        [](const QJsonObject& result) { return api::parse<api::TorrentLimits>(result); });
+}
+
+Client::RequestId Client::set_torrent_limits(const QString& id, const api::TorrentLimits& limits,
+                                             QObject* context, Reply<api::TorrentLimits> reply) {
+    QJsonObject params = api::to_json(limits);
+    params.insert("id", id);
+    return call_for<api::TorrentLimits>(
+        "set_torrent_limits", params, context, std::move(reply),
+        [](const QJsonObject& result) { return api::parse<api::TorrentLimits>(result); });
+}
+
+Client::RequestId Client::rules_status(QObject* context, Reply<api::RulesStatus> reply) {
+    return call_for<api::RulesStatus>(
+        "rules_status", {}, context, std::move(reply),
+        [](const QJsonObject& result) { return api::parse<api::RulesStatus>(result); });
 }
 
 Client::RequestId Client::shut_down(QObject* context, Reply<api::Done> reply) {

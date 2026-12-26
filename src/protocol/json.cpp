@@ -68,6 +68,31 @@ qint64 whole_number(const QJsonValue& field, const char* key, qint64 lowest, qin
     return field.toInteger();
 }
 
+// An optional value is always written, as null when it is not set. That way a field that is left
+// out still means "no change".
+template <class T> QJsonValue number_or_null(const std::optional<T>& value) {
+    return value ? QJsonValue(*value) : QJsonValue(QJsonValue::Null);
+}
+
+template <class T>
+void read_optional(const QJsonObject& json, const char* key, std::optional<T>& value) {
+    if (json.value(QLatin1String(key)).isNull()) {
+        value.reset();
+    } else if (json.contains(QLatin1String(key))) {
+        T number{};
+        read(json, key, number);
+        value = number;
+    }
+}
+
+QJsonObject read_object(const QJsonObject& json, const char* key) {
+    const QJsonValue field = json.value(QLatin1String(key));
+    if (!field.isUndefined() && !field.isObject()) {
+        wrong_type(key, "an object");
+    }
+    return field.toObject();
+}
+
 } // namespace
 
 QString to_text(State state) {
@@ -178,6 +203,7 @@ QJsonObject to_json(const Torrent& value) {
         {"peers", value.peers},
         {"added_at", value.added_at},
         {"seeding_seconds", value.seeding_seconds},
+        {"queue_position", value.queue_position},
     };
 }
 
@@ -198,6 +224,7 @@ void from_json(const QJsonObject& json, Torrent& value) {
     read(json, "peers", value.peers);
     read(json, "added_at", value.added_at);
     read(json, "seeding_seconds", value.seeding_seconds);
+    read(json, "queue_position", value.queue_position);
 }
 
 QJsonObject to_json(const File& value) {
@@ -283,6 +310,11 @@ QJsonObject to_json(const Settings& value) {
         {"upload_limit", value.upload_limit},
         {"listen_port", value.listen_port},
         {"discovery", value.discovery},
+        {"max_active_downloads", value.max_active_downloads},
+        {"max_active_seeds", value.max_active_seeds},
+        {"schedule", list_to_json(value.schedule)},
+        {"seeding", to_json(value.seeding)},
+        {"watched_folder", value.watched_folder},
     };
 }
 
@@ -292,6 +324,80 @@ void from_json(const QJsonObject& json, Settings& value) {
     read(json, "upload_limit", value.upload_limit);
     read(json, "listen_port", value.listen_port);
     read(json, "discovery", value.discovery);
+    read(json, "max_active_downloads", value.max_active_downloads);
+    read(json, "max_active_seeds", value.max_active_seeds);
+    read(json, "schedule", value.schedule);
+    from_json(read_object(json, "seeding"), value.seeding);
+    read(json, "watched_folder", value.watched_folder);
+}
+
+QJsonObject to_json(const SeedingLimits& value) {
+    return {{"ratio", number_or_null(value.ratio)}, {"minutes", number_or_null(value.minutes)}};
+}
+
+void from_json(const QJsonObject& json, SeedingLimits& value) {
+    read_optional(json, "ratio", value.ratio);
+    read_optional(json, "minutes", value.minutes);
+}
+
+QJsonObject to_json(const ScheduleEntry& value) {
+    QJsonArray days;
+    for (const int day : value.days) {
+        days.append(day);
+    }
+    return {
+        {"days", days},
+        {"start", value.start},
+        {"end", value.end},
+        {"pause", value.pause},
+        {"download_limit", value.download_limit},
+        {"upload_limit", value.upload_limit},
+    };
+}
+
+void from_json(const QJsonObject& json, ScheduleEntry& value) {
+    read(json, "days", value.days);
+    read(json, "start", value.start);
+    read(json, "end", value.end);
+    read(json, "pause", value.pause);
+    read(json, "download_limit", value.download_limit);
+    read(json, "upload_limit", value.upload_limit);
+}
+
+QJsonObject to_json(const TorrentLimits& value) {
+    return {
+        {"download_limit", value.download_limit},
+        {"upload_limit", value.upload_limit},
+        {"seeding", value.seeding ? QJsonValue(to_json(*value.seeding)) : QJsonValue()},
+    };
+}
+
+void from_json(const QJsonObject& json, TorrentLimits& value) {
+    read(json, "download_limit", value.download_limit);
+    read(json, "upload_limit", value.upload_limit);
+    if (json.value("seeding").isNull()) {
+        value.seeding.reset();
+    } else if (json.contains("seeding")) {
+        SeedingLimits seeding = value.seeding.value_or(SeedingLimits{});
+        from_json(read_object(json, "seeding"), seeding);
+        value.seeding = seeding;
+    }
+}
+
+QJsonObject to_json(const RulesStatus& value) {
+    return {
+        {"paused", value.paused},
+        {"download_limit", value.download_limit},
+        {"upload_limit", value.upload_limit},
+        {"watched_folder_problem", value.watched_folder_problem},
+    };
+}
+
+void from_json(const QJsonObject& json, RulesStatus& value) {
+    read(json, "paused", value.paused);
+    read(json, "download_limit", value.download_limit);
+    read(json, "upload_limit", value.upload_limit);
+    read(json, "watched_folder_problem", value.watched_folder_problem);
 }
 
 QJsonObject to_json(const ServiceInfo& value) {

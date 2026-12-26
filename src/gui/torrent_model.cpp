@@ -34,6 +34,9 @@ QString cell_text(const Torrent& torrent, int column) {
         return QLocale().toString(torrent.ratio, 'f', 2);
     case TorrentModel::added:
         return date_text(torrent.added_at);
+    case TorrentModel::queue:
+        return torrent.queue_position >= 0 ? QLocale().toString(torrent.queue_position + 1)
+                                           : QString();
     default:
         return {};
     }
@@ -63,6 +66,9 @@ QVariant sort_value(const Torrent& torrent, int column) {
         return torrent.ratio;
     case TorrentModel::added:
         return torrent.added_at;
+    case TorrentModel::queue:
+        return torrent.queue_position >= 0 ? torrent.queue_position
+                                           : std::numeric_limits<int>::max();
     default:
         return {};
     }
@@ -179,6 +185,8 @@ QVariant TorrentModel::headerData(int section, Qt::Orientation orientation, int 
         return tr("Ratio");
     case added:
         return tr("Added");
+    case queue:
+        return tr("Queue");
     default:
         return {};
     }

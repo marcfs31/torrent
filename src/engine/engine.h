@@ -29,6 +29,23 @@ struct EngineOptions {
     int upload_limit = 0;
 };
 
+// Bytes per second, 0 for no limit.
+struct SpeedLimits {
+    int download = 0;
+    int upload = 0;
+
+    bool operator==(const SpeedLimits&) const = default;
+};
+
+// How many torrents run at once, 0 for no limit. The others wait for their turn. Torrents that
+// have not moved any data for a while do not count, so that they cannot block the queue.
+struct QueueLimits {
+    int downloads = 0;
+    int seeds = 0;
+
+    bool operator==(const QueueLimits&) const = default;
+};
+
 struct AddOptions {
     std::filesystem::path folder;
     // Extra peers to connect to, as "address:port" or "[address]:port".
@@ -65,6 +82,7 @@ struct Status {
     double progress = 0;       // 0 to 1
     std::int64_t added_at = 0; // seconds since 1970
     std::int64_t seeding_seconds = 0;
+    int queue_position = -1; // 0 is the first, -1 for a torrent that has nothing left to download
 };
 
 struct FileStatus {
@@ -137,6 +155,19 @@ public:
     // A paused torrent stays paused in the next run. Resuming also retries one that failed.
     void pause(const Id& id);
     void resume(const Id& id);
+
+    void set_queue_limits(const QueueLimits& limits);
+    // Moves a download to this place, or to the last one if there are fewer. Does nothing to a
+    // torrent that has nothing left to download.
+    void move_in_queue(const Id& id, int position);
+    // For one torrent, on top of the limits for all of them. Kept in the next run.
+    void set_speed_limits(const Id& id, const SpeedLimits& limits);
+    [[nodiscard]] SpeedLimits speed_limits(const Id& id) const;
+    // For all torrents together. Replaces those in the options.
+    void set_speed_limits(const SpeedLimits& limits);
+    // Stops all transfers without changing which torrents are paused.
+    void set_all_paused(bool paused);
+
     // Deleting files is finished once poll() reports it.
     void remove(const Id& id, bool delete_files);
 

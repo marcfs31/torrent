@@ -2,6 +2,18 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- A queue with a limit on active downloads and seeds, and `torrent queue` to change its order.
+  Three downloads and five seeds run at once unless you change the settings.
+- Seeding limits by ratio or time, for all torrents or for one with `torrent limits`, which also
+  limits the speed of one torrent.
+- `torrent schedule`, which changes the speed limits or pauses everything at chosen times.
+- A watched folder, which adds the .torrent files you put into it.
+- The desktop window can change all of these, in its settings and in the Torrent menu.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

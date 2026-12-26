@@ -50,6 +50,10 @@ The first request has to be `hello`. If the protocol numbers differ, the client 
 | `peers` | `id` | `peers` |
 | `settings` | | Settings |
 | `set_settings` | any fields of Settings | Settings |
+| `rules_status` | | RulesStatus |
+| `move_in_queue` | `id`, `position` | |
+| `torrent_limits` | `id` | TorrentLimits |
+| `set_torrent_limits` | `id`, any fields of TorrentLimits | TorrentLimits |
 | `cancel` | `id` of an open request | |
 | `shutdown` | | Sent once everything is saved, just before the service exits |
 
@@ -60,3 +64,9 @@ The first request has to be `hello`. If the protocol numbers differ, the client 
 | `torrents_changed` | `torrents`, only the new and changed ones |
 | `torrents_removed` | `ids` |
 | `settings_changed` | Settings |
+| `rules_status_changed` | RulesStatus, when the schedule or the watched folder changes it |
+
+## Limits that are not set
+
+`null` stands for a seeding limit that is not set, because 0 is a limit that stops at once. In
+TorrentLimits, `"seeding": null` means that the torrent follows the settings.

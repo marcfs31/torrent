@@ -157,6 +157,7 @@ Status to_status(const lt::torrent_status& from) {
     status.progress = from.progress_ppm / 1'000'000.0;
     status.added_at = from.added_time;
     status.seeding_seconds = from.seeding_duration.count();
+    status.queue_position = static_cast<int>(from.queue_position);
     return status;
 }
 
@@ -186,7 +187,7 @@ lt::session_params make_params(const EngineOptions& options) {
                                                         lt::alert_category::storage |
                                                         lt::alert_category::status);
     settings.set_int(lt::settings_pack::alert_queue_size, 100'000);
-    // Every torrent runs at once until there are rules for the queue.
+    // Every torrent runs at once until set_queue_limits().
     settings.set_int(lt::settings_pack::active_downloads, -1);
     settings.set_int(lt::settings_pack::active_seeds, -1);
     settings.set_int(lt::settings_pack::active_limit, std::numeric_limits<int>::max());
@@ -524,6 +525,45 @@ void Engine::resume(const Id& id) {
     // The queue decides when it starts. Without limits that is at once.
     entry.handle.set_flags(lt::torrent_flags::auto_managed);
     impl_->request_save(entry.handle, save_fields);
+}
+
+void Engine::set_queue_limits(const QueueLimits& limits) {
+    const auto or_unlimited = [](int limit) { return limit == 0 ? -1 : limit; };
+    lt::settings_pack settings;
+    settings.set_int(lt::settings_pack::active_downloads, or_unlimited(limits.downloads));
+    settings.set_int(lt::settings_pack::active_seeds, or_unlimited(limits.seeds));
+    impl_->session.apply_settings(std::move(settings));
+}
+
+void Engine::move_in_queue(const Id& id, int position) {
+    impl_->find(id).handle.queue_position_set(lt::queue_position_t(std::max(position, 0)));
+}
+
+void Engine::set_speed_limits(const Id& id, const SpeedLimits& limits) {
+    const lt::torrent_handle& handle = impl_->find(id).handle;
+    handle.set_download_limit(limits.download);
+    handle.set_upload_limit(limits.upload);
+    impl_->request_save(handle, save_fields);
+}
+
+SpeedLimits Engine::speed_limits(const Id& id) const {
+    const lt::torrent_handle& handle = impl_->find(id).handle;
+    return {std::max(handle.download_limit(), 0), std::max(handle.upload_limit(), 0)};
+}
+
+void Engine::set_speed_limits(const SpeedLimits& limits) {
+    lt::settings_pack settings;
+    settings.set_int(lt::settings_pack::download_rate_limit, limits.download);
+    settings.set_int(lt::settings_pack::upload_rate_limit, limits.upload);
+    impl_->session.apply_settings(std::move(settings));
+}
+
+void Engine::set_all_paused(bool paused) {
+    if (paused) {
+        impl_->session.pause();
+    } else {
+        impl_->session.resume();
+    }
 }
 
 void Engine::remove(const Id& id, bool delete_files) {

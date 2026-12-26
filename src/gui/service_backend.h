@@ -27,18 +27,24 @@ public:
     void resume(const QStringList& ids) override;
     void remove(const QStringList& ids, bool delete_files) override;
     void set_wanted(const QString& id, const QList<int>& files) override;
+    void move_in_queue(const QString& id, int position) override;
+    void ask_limits(const QString& id) override;
+    void set_limits(const QString& id, const TorrentLimits& limits) override;
+    [[nodiscard]] RulesStatus rules_status() const override { return rules_status_; }
     void watch(const QString& id) override;
 
 private:
     void connected();
     void lost(const QString& problem);
     void refresh_details();
+    void set_rules_status(const RulesStatus& status);
     void publish();
     template <class T> Client::Reply<T> report_failure();
 
     Client client_;
     bool ready_ = false; // connected, and the settings are known
     Settings settings_;
+    RulesStatus rules_status_;
     QMap<QString, Torrent> torrents_;
     QHash<int, Client::RequestId> previews_;
     int next_preview_ = 1;

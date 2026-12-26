@@ -23,6 +23,7 @@ public:
         peers,
         ratio,
         added,
+        queue,
         column_count
     };
     enum Role {

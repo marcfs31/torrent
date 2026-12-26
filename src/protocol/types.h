@@ -43,6 +43,7 @@ struct Torrent {
     int peers = 0;
     qint64 added_at = 0; // seconds since 1970
     qint64 seeding_seconds = 0;
+    int queue_position = -1; // 0 is the first, -1 when nothing is left to download
 
     bool operator==(const Torrent&) const = default;
 };
@@ -88,14 +89,64 @@ struct AddRequest {
     bool operator==(const AddRequest&) const = default;
 };
 
+// Seeding stops when either limit is reached. Without a limit it goes on.
+struct SeedingLimits {
+    std::optional<double> ratio = {}; // uploaded bytes divided by the size of the download
+    std::optional<int> minutes = {};
+
+    bool operator==(const SeedingLimits&) const = default;
+};
+
+// Speed limits that replace the usual ones during part of the week, in the local time of the
+// service.
+struct ScheduleEntry {
+    QList<int> days = {}; // 0 is Monday, 6 is Sunday
+    // Minutes since midnight. An entry that ends before it starts runs into the next day, and
+    // belongs to the day it starts on. Use 0 and 1440 for a whole day.
+    int start = 0;
+    int end = 0;
+    bool pause = false;     // stops all transfers, and the limits are ignored
+    int download_limit = 0; // bytes per second, 0 for no limit
+    int upload_limit = 0;
+
+    bool operator==(const ScheduleEntry&) const = default;
+};
+
 struct Settings {
     QString download_folder;
     int download_limit = 0; // bytes per second, 0 for no limit
     int upload_limit = 0;
     int listen_port = 6881; // 0 picks a free one
     bool discovery = true;  // find peers with DHT, the local network and router port mapping
+    // How many run at once, 0 for no limit. The others are queued. Torrents that have not moved
+    // any data for a while do not count.
+    int max_active_downloads = 3;
+    int max_active_seeds = 5;
+    QList<ScheduleEntry> schedule = {}; // the first entry that matches applies
+    SeedingLimits seeding = {};
+    // Adds the .torrent files that are put into this folder, and renames them to end in ".added".
+    QString watched_folder = {}; // full path, or empty for none
 
     bool operator==(const Settings&) const = default;
+};
+
+// The limits of one torrent.
+struct TorrentLimits {
+    int download_limit = 0; // bytes per second, 0 for no limit
+    int upload_limit = 0;
+    std::optional<SeedingLimits> seeding = {}; // replaces the limits in the settings
+
+    bool operator==(const TorrentLimits&) const = default;
+};
+
+// What the rules in the settings are doing now.
+struct RulesStatus {
+    bool paused = false;    // by the schedule. The states of the torrents do not show this.
+    int download_limit = 0; // after the schedule
+    int upload_limit = 0;
+    QString watched_folder_problem = {}; // a full sentence, or empty
+
+    bool operator==(const RulesStatus&) const = default;
 };
 
 struct ServiceInfo {
