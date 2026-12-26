@@ -53,7 +53,7 @@ public:
         torrent::Database database(utf8(folder_.path() / "torrents.db"));
         torrent::api::Settings settings;
         settings.download_folder = qt(downloads());
-        settings.listen_port = 0;
+        settings.listen_port = free_port();
         settings.discovery = false;
         database.store_setting(
             "general", QJsonDocument(torrent::api::to_json(settings)).toJson().toStdString());
@@ -132,25 +132,29 @@ TEST_CASE("one client sees what another one adds") {
     Connection other(service.options());
     CHECK(watcher.client().service().pid == other.client().service().pid);
 
-    std::optional<QList<Torrent>> first;
-    std::optional<Torrent> latest;
+    bool started = false;
+    QList<Torrent> first;
+    Torrent latest;
     QStringList removed;
     QObject::connect(&watcher.client(), &Client::torrents_reset, &watcher.client(),
-                     [&](const auto& torrents) { first = torrents; });
+                     [&](const auto& torrents) {
+                         first = torrents;
+                         started = true;
+                     });
     QObject::connect(&watcher.client(), &Client::torrents_changed, &watcher.client(),
                      [&](const auto& torrents) { latest = torrents.last(); });
     QObject::connect(&watcher.client(), &Client::torrents_removed, &watcher.client(),
                      [&](const auto& ids) { removed = ids; });
     watcher.client().subscribe();
-    wait_until([&] { return first.has_value(); });
-    CHECK(first->isEmpty());
+    wait_until([&] { return started; });
+    CHECK(first.isEmpty());
 
     const Torrent added = add(other, request_for(seeder));
     CHECK(added.name == "sample");
-    wait_until([&] { return latest && latest->finished; });
-    CHECK(latest->id == added.id);
-    CHECK(latest->state == State::seeding);
-    CHECK(latest->done_bytes == 300'000);
+    wait_until([&] { return latest.finished; });
+    CHECK(latest.id == added.id);
+    CHECK(latest.state == State::seeding);
+    CHECK(latest.done_bytes == 300'000);
 
     other.wait<Done>(
         [&](auto reply) { other.client().remove({added.id}, true, &other.client(), reply); });
@@ -270,7 +274,7 @@ TEST_CASE("settings are checked, shared and kept") {
     {
         Connection connection(service.options());
         Connection other(service.options());
-        std::optional<torrent::api::Settings> seen;
+        torrent::api::Settings seen;
         QObject::connect(&other.client(), &Client::settings_changed, &other.client(),
                          [&](const auto& settings) { seen = settings; });
         other.client().subscribe();
@@ -285,12 +289,12 @@ TEST_CASE("settings are checked, shared and kept") {
         };
         settings.upload_limit = 5000;
         CHECK(change() == settings);
-        wait_until([&] { return seen.has_value(); });
-        CHECK(*seen == settings);
+        wait_until([&] { return seen.upload_limit == 5000; });
+        CHECK(seen == settings);
 
         settings.download_folder = "relative";
         CHECK_THROWS(change());
-        settings.download_folder = seen->download_folder;
+        settings.download_folder = seen.download_folder;
         settings.listen_port = 70'000;
         CHECK_THROWS(change());
         TestService::stop(connection.client());
@@ -299,7 +303,7 @@ TEST_CASE("settings are checked, shared and kept") {
     const auto kept = connection.wait<torrent::api::Settings>(
         [&](auto reply) { connection.client().settings(&connection.client(), reply); });
     CHECK(kept.upload_limit == 5000);
-    CHECK(kept.listen_port == 0);
+    CHECK_FALSE(kept.discovery);
 }
 
 TEST_CASE("the service survives bad messages") {
