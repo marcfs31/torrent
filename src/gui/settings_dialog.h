@@ -42,6 +42,7 @@ private:
     QCheckBox* start_at_login_;
     QCheckBox* keep_in_tray_;
     QCheckBox* notify_;
+    QCheckBox* look_for_updates_;
 };
 
 } // namespace torrent::gui

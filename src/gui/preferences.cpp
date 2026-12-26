@@ -1,6 +1,7 @@
 #include "gui/preferences.h"
 
 #include "gui/login_item.h"
+#include "gui/update_check.h"
 
 #include <QSettings>
 
@@ -13,6 +14,7 @@ Preferences load_preferences() {
     preferences.start_at_login = LoginItem().is_enabled();
     preferences.keep_in_tray = settings.value("keep_in_tray", true).toBool();
     preferences.notify = settings.value("notify", true).toBool();
+    preferences.look_for_updates = looks_for_updates();
     return preferences;
 }
 
@@ -21,6 +23,7 @@ bool save_preferences(const Preferences& preferences) {
     QSettings settings;
     settings.setValue("keep_in_tray", preferences.keep_in_tray);
     settings.setValue("notify", preferences.notify);
+    set_looks_for_updates(preferences.look_for_updates);
     LoginItem login;
     return preferences.start_at_login == login.is_enabled() ||
            login.set_enabled(preferences.start_at_login);

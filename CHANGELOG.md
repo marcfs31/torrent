@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- A notice at the top of the window when a new version is out, with a link to its download page. The
+  app asks GitHub once a day. You can turn this off in the settings, or ask right away with "Check
+  for updates" in the Help menu. Nothing is installed without you.
+
 ## [0.6.0] - 2026-12-26
 
 ### Added

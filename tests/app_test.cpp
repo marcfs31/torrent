@@ -55,6 +55,7 @@ struct Programs {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert("TORRENT_DATA_FOLDER", folder.path());
         environment.insert("XDG_CONFIG_HOME", folder.path()); // not the person's own settings
+        environment.insert("TORRENT_NO_UPDATE_CHECK", "1");
         process.setProcessEnvironment(environment);
         process.start(TORRENT_DESKTOP, arguments);
         REQUIRE(process.waitForStarted());

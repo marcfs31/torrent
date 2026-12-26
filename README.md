@@ -17,6 +17,8 @@ name.
   when you close the window.
 - Some Linux desktops, such as plain GNOME, have no tray. The app then ends when you close the
   window and shows no notifications, but the downloads go on in the background.
+- Once a day the app asks GitHub whether a new version is out, and shows a notice if there is one.
+  It never installs anything. You can turn this off in the settings.
 
 ## Use the command line
 

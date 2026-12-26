@@ -59,7 +59,8 @@ SettingsDialog::SettingsDialog(const Settings& settings, const Preferences& pref
       discovery_(new QCheckBox(tr("Find peers without a tracker"))), theme_(new QComboBox),
       start_at_login_(new QCheckBox(tr("Start when I &log in, without the window"))),
       keep_in_tray_(new QCheckBox(tr("&Keep running in the system tray when I close the window"))),
-      notify_(new QCheckBox(tr("Show a &notification when a download finishes or fails"))) {
+      notify_(new QCheckBox(tr("Show a &notification when a download finishes or fails"))),
+      look_for_updates_(new QCheckBox(tr("Look for new &versions once a day"))) {
     setWindowTitle(tr("Settings"));
     setMinimumWidth(560);
     folder_->setObjectName("folder");
@@ -136,6 +137,11 @@ SettingsDialog::SettingsDialog(const Settings& settings, const Preferences& pref
     app_form->addRow(keep_in_tray_);
     app_form->addRow(notify_);
     app_form->addRow(hint_label(tr("Closing the window never stops your downloads. Quit does.")));
+    look_for_updates_->setObjectName("lookForUpdates");
+    look_for_updates_->setChecked(preferences.look_for_updates);
+    app_form->addRow(look_for_updates_);
+    app_form->addRow(hint_label(tr("Asks GitHub, which sees your IP address and the version you "
+                                   "have. Never installs anything.")));
     general->addWidget(app);
     general->addStretch();
 
@@ -209,6 +215,7 @@ Preferences SettingsDialog::preferences() const {
     preferences.start_at_login = start_at_login_->isChecked();
     preferences.keep_in_tray = keep_in_tray_->isChecked();
     preferences.notify = notify_->isChecked();
+    preferences.look_for_updates = look_for_updates_->isChecked();
     return preferences;
 }
 

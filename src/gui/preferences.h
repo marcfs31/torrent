@@ -10,6 +10,7 @@ struct Preferences {
     bool start_at_login = false;
     bool keep_in_tray = true; // when the window is closed
     bool notify = true;       // when a download finishes or fails
+    bool look_for_updates = true;
 
     bool operator==(const Preferences&) const = default;
 };
