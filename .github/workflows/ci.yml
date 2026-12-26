@@ -72,9 +72,9 @@ jobs:
         run: |
           baseline=$(python3 -c "import json; print(json.load(open('vcpkg.json'))['builtin-baseline'])" 2>/dev/null \
             || python -c "import json; print(json.load(open('vcpkg.json'))['builtin-baseline'])")
-          git init -q vcpkg
-          git -C vcpkg fetch -q --depth 1 https://github.com/microsoft/vcpkg "$baseline"
-          git -C vcpkg checkout -q FETCH_HEAD
+          # vcpkg looks up older port versions in its history, so a shallow clone is not enough.
+          git clone -q --filter=blob:none --no-checkout https://github.com/microsoft/vcpkg vcpkg
+          git -C vcpkg checkout -q "$baseline"
           if [ "$RUNNER_OS" = Windows ]; then
             vcpkg/bootstrap-vcpkg.bat -disableMetrics
           else
