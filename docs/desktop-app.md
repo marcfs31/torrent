@@ -80,6 +80,7 @@ version that you have, and you can turn the daily check off in the settings.
 | General | [Watched folder](#watched-folder) | None |
 | General | Port for incoming peers | 6881 |
 | General | Find peers without a tracker. Many magnet links need this. | On |
+| General | [Language](#language) | Same as the system |
 | General | Theme | Same as the system |
 | General | Start when you log in, without the window | Off |
 | General | Keep running in the system tray when you close the window | On |
@@ -90,6 +91,12 @@ version that you have, and you can turn the daily check off in the settings.
 | Queue and seeding | Downloads at once | 3 |
 | Queue and seeding | Finished torrents seeding at once | 5 |
 | Queue and seeding | [Seeding limits](#seeding) | None |
+
+### Language
+
+The app speaks English, Spanish and Catalan. It starts in the first of these that your system
+prefers, or in English. A change in the settings applies right away. Dates and numbers follow the
+language too. The `torrent` command and these guides are only in English.
 
 ### Queue
 

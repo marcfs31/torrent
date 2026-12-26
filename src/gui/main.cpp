@@ -1,5 +1,6 @@
 #include "gui/app.h"
 #include "gui/icons.h"
+#include "gui/language.h"
 #include "gui/login_item.h"
 #include "gui/main_window.h"
 #include "gui/sample_backend.h"
@@ -45,6 +46,8 @@ int main(int argc, char** argv) {
     parser.addOption(demo);
     parser.process(app);
 
+    // After the options, because their help is in English like the command line.
+    apply_language(saved_language());
     apply_theme(saved_theme());
     if (parser.isSet(smoke_test)) {
         if (!QSslSocket::supportsSsl()) {

@@ -2,6 +2,7 @@
 #include "gui/details_panel.h"
 #include "gui/file_tree.h"
 #include "gui/format.h"
+#include "gui/language.h"
 #include "gui/limits_dialog.h"
 #include "gui/main_window.h"
 #include "gui/sample_backend.h"
@@ -53,6 +54,8 @@ int main(int argc, char** argv) {
     const QTemporaryDir settings;
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    // Not the language of the person running them, because the tests compare texts.
+    apply_language("en");
     return Catch::Session().run(argc, argv);
 }
 
@@ -316,7 +319,7 @@ TEST_CASE("settings dialog returns what was entered") {
     Settings before;
     before.download_folder = "/downloads";
     before.upload_limit = 50'000; // not a whole number of KiB
-    const Preferences preferences{Theme::dark, true, false, false};
+    const Preferences preferences{{}, Theme::dark, true, false, false};
     const SettingsDialog dialog(before, preferences);
     CHECK(dialog.settings() == before);
     CHECK(dialog.preferences() == preferences);

@@ -2,6 +2,8 @@
 Type=Application
 Name=Fors Torrent
 Comment=Download torrents
+Comment[es]=Descargar torrents
+Comment[ca]=Baixeu torrents
 Exec=/opt/torrent/bin/torrent-desktop %U
 Icon=/opt/torrent/share/icons/hicolor/scalable/apps/torrent-desktop.svg
 Terminal=false

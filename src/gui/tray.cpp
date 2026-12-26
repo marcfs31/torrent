@@ -2,6 +2,7 @@
 
 #include "gui/format.h"
 #include "gui/icons.h"
+#include "gui/language.h"
 #include "gui/main_window.h"
 #include "gui/preferences.h"
 
@@ -15,16 +16,22 @@ Tray::Tray(Backend& backend, MainWindow& window, QObject* parent)
       add_(nullptr), icon_(tray_icon()) {
     status_->setEnabled(false);
     menu_.addSeparator();
-    QAction* const open = menu_.addAction(tr("&Open Fors Torrent"));
+    QAction* const open = menu_.addAction(QString());
     connect(open, &QAction::triggered, &window_, &MainWindow::bring_to_front);
-    add_ = menu_.addAction(tr("&Add torrent…"));
+    add_ = menu_.addAction(QString());
     connect(add_, &QAction::triggered, &window_, [this] {
         window_.bring_to_front();
         window_.add_from_clipboard();
     });
     menu_.addSeparator();
-    QAction* const quit = menu_.addAction(tr("&Quit"));
+    QAction* const quit = menu_.addAction(QString());
     connect(quit, &QAction::triggered, qApp, &QCoreApplication::quit);
+
+    keep_translated(menu_, [this, open, quit] {
+        open->setText(tr("&Open Fors Torrent"));
+        add_->setText(tr("&Add torrent…"));
+        quit->setText(tr("&Quit"));
+    });
 
     icon_.setContextMenu(&menu_);
 #ifndef Q_OS_MACOS // where a click opens the menu

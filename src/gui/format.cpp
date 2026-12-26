@@ -24,7 +24,9 @@ QString display_text(const QString& text) {
 }
 
 QString size_text(qint64 bytes) {
-    return QString::fromStdString(format_bytes(std::max<qint64>(bytes, 0)));
+    // The command line always has a point here, but the window follows the language.
+    return QString::fromStdString(format_bytes(std::max<qint64>(bytes, 0)))
+        .replace('.', QLocale().decimalPoint());
 }
 
 QString rate_text(qint64 bytes_per_second) {

@@ -1,5 +1,6 @@
 #include "gui/settings_dialog.h"
 
+#include "gui/language.h"
 #include "gui/limit_boxes.h"
 #include "gui/schedule_editor.h"
 
@@ -17,6 +18,8 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace torrent::gui {
 
@@ -56,7 +59,8 @@ SettingsDialog::SettingsDialog(const Settings& settings, const Preferences& pref
       max_downloads_(count_box(settings.max_active_downloads)),
       max_seeds_(count_box(settings.max_active_seeds)),
       seeding_(new SeedingLimitsEdit(settings.seeding)), port_(new QSpinBox),
-      discovery_(new QCheckBox(tr("Find peers without a tracker"))), theme_(new QComboBox),
+      discovery_(new QCheckBox(tr("Find peers without a tracker"))), language_(new QComboBox),
+      theme_(new QComboBox),
       start_at_login_(new QCheckBox(tr("Start when I &log in, without the window"))),
       keep_in_tray_(new QCheckBox(tr("&Keep running in the system tray when I close the window"))),
       notify_(new QCheckBox(tr("Show a &notification when a download finishes or fails"))),
@@ -119,6 +123,12 @@ SettingsDialog::SettingsDialog(const Settings& settings, const Preferences& pref
                       "Magnet links without a tracker need this.")));
     general->addWidget(network);
 
+    language_->setObjectName("language");
+    language_->addItem(tr("Same as the system"), QString());
+    for (const Language& language : languages()) {
+        language_->addItem(QString::fromUtf8(language.name), QString(language.code));
+    }
+    language_->setCurrentIndex(std::max(language_->findData(preferences.language), 0));
     theme_->addItem(tr("Same as the system"), QVariant::fromValue(Theme::system));
     theme_->addItem(tr("Light"), QVariant::fromValue(Theme::light));
     theme_->addItem(tr("Dark"), QVariant::fromValue(Theme::dark));
@@ -131,6 +141,7 @@ SettingsDialog::SettingsDialog(const Settings& settings, const Preferences& pref
     notify_->setChecked(preferences.notify);
     auto* const app = new QGroupBox(tr("App"));
     auto* const app_form = new QFormLayout(app);
+    app_form->addRow(tr("Lan&guage:"), language_);
     app_form->addRow(tr("&Theme:"), theme_);
     app_form->setRowVisible(theme_, can_choose_theme());
     app_form->addRow(start_at_login_);
@@ -211,6 +222,7 @@ Settings SettingsDialog::settings() const {
 
 Preferences SettingsDialog::preferences() const {
     Preferences preferences;
+    preferences.language = language_->currentData().toString();
     preferences.theme = theme_->currentData().value<Theme>();
     preferences.start_at_login = start_at_login_->isChecked();
     preferences.keep_in_tray = keep_in_tray_->isChecked();

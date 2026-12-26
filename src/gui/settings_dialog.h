@@ -38,6 +38,7 @@ private:
     SeedingLimitsEdit* seeding_;
     QSpinBox* port_;
     QCheckBox* discovery_;
+    QComboBox* language_;
     QComboBox* theme_;
     QCheckBox* start_at_login_;
     QCheckBox* keep_in_tray_;

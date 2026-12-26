@@ -47,7 +47,8 @@ folder. It lands in `packages` there.
 - `src/protocol`: the messages between the service and its clients
 - `src/client`: the connection to the service that the clients share
 - `src/cli`: the `torrent` command
-- `src/gui`: the desktop app
+- `src/gui`: the desktop app. After changing its texts, build the `update_translations` target and
+  fill in the new ones in `translations`. A test finds the missing ones.
 - `packaging`: installers and license texts
 - `docs`: the guides, and [the messages](docs/protocol.md) between the service and its clients
 
