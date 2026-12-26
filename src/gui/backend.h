@@ -15,9 +15,13 @@ using api::AddRequest;
 using api::File;
 using api::Peer;
 using api::Preview;
+using api::RulesStatus;
+using api::ScheduleEntry;
+using api::SeedingLimits;
 using api::Settings;
 using api::State;
 using api::Torrent;
+using api::TorrentLimits;
 
 // Everything the window needs from the program that does the downloading.
 // Calls return at once, and the answers arrive as signals.
@@ -46,6 +50,13 @@ public:
     // Files are named by File::index. Every other file is skipped.
     virtual void set_wanted(const QString& id, const QList<int>& files) = 0;
 
+    // Moves a download to this place, where 0 is the first.
+    virtual void move_in_queue(const QString& id, int position) = 0;
+    // Answers with limits_received().
+    virtual void ask_limits(const QString& id) = 0;
+    virtual void set_limits(const QString& id, const TorrentLimits& limits) = 0;
+    [[nodiscard]] virtual RulesStatus rules_status() const = 0;
+
     // Chooses the torrent that files_changed() and peers_changed() report on. Empty for none.
     virtual void watch(const QString& id) = 0;
 
@@ -56,6 +67,8 @@ signals:
     void torrents_changed(const QList<torrent::api::Torrent>& torrents);
     void files_changed(const QString& id, const QList<torrent::api::File>& files);
     void peers_changed(const QString& id, const QList<torrent::api::Peer>& peers);
+    void limits_received(const QString& id, const torrent::api::TorrentLimits& limits);
+    void rules_status_changed(const torrent::api::RulesStatus& status);
     void previewed(int request, const torrent::api::Preview& preview);
     void preview_failed(int request, const QString& message);
     // An action could not be done.

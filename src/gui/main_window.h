@@ -8,6 +8,7 @@
 class QAction;
 class QLabel;
 class QListWidget;
+class QMenu;
 class QPushButton;
 class QSplitter;
 class QStackedWidget;
@@ -41,6 +42,10 @@ private:
     void update_actions();
     void add_from_clipboard();
     void remove_selected();
+    // Moves the selected download. The place is limited to the length of the queue.
+    void move_selected(int position);
+    void edit_limits(const QString& id, const TorrentLimits& limits);
+    void show_rules_status(const RulesStatus& status);
     void open_folder();
     void edit_settings();
     void show_about();
@@ -61,12 +66,16 @@ private:
     QSplitter* sides_;
     QSplitter* stack_;
     QLabel* totals_;
+    QLabel* rules_;
     QAction* add_ = nullptr;
     QAction* resume_ = nullptr;
     QAction* pause_ = nullptr;
     QAction* remove_ = nullptr;
     QAction* open_folder_ = nullptr;
+    QMenu* queue_ = nullptr;
+    QAction* limits_ = nullptr;
     QAction* settings_ = nullptr;
+    QString limits_wanted_; // the torrent whose limits should open once they arrive
     QString watched_;
     QString problem_; // why there is no connection
 };

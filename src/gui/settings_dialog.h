@@ -12,6 +12,10 @@ class QSpinBox;
 
 namespace torrent::gui {
 
+class ScheduleEditor;
+class SeedingLimitsEdit;
+class SpeedLimitBox;
+
 class SettingsDialog : public QDialog {
     Q_OBJECT
 
@@ -24,8 +28,13 @@ public:
 private:
     Settings before_;
     QLineEdit* folder_;
-    QSpinBox* download_limit_;
-    QSpinBox* upload_limit_;
+    QLineEdit* watched_folder_;
+    SpeedLimitBox* download_limit_;
+    SpeedLimitBox* upload_limit_;
+    ScheduleEditor* schedule_;
+    QSpinBox* max_downloads_;
+    QSpinBox* max_seeds_;
+    SeedingLimitsEdit* seeding_;
     QSpinBox* port_;
     QCheckBox* discovery_;
     QComboBox* theme_;

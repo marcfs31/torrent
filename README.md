@@ -47,6 +47,8 @@ torrent schedule add --from 01:00 --to 06:00 --pause
 torrent settings --watch-folder ~/Torrents
 ```
 
+The desktop app has the same options in its settings and in the Torrent menu.
+
 - Downloads and seeds that have not moved any data for about a minute do not count towards the
   limit, so they cannot block the queue.
 - Seeding has no limit until you set one. A torrent that reached its limit is paused, and you can

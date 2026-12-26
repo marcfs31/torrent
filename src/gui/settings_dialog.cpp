@@ -1,5 +1,8 @@
 #include "gui/settings_dialog.h"
 
+#include "gui/limit_boxes.h"
+#include "gui/schedule_editor.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -12,31 +15,32 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QVBoxLayout>
 
 namespace torrent::gui {
 
 namespace {
 
-int to_kib(int bytes) {
-    return bytes / 1024 + (bytes % 1024 > 0 ? 1 : 0);
+// The path in a folder field, or an empty text.
+QString path_in(const QLineEdit& edit) {
+    return QDir::fromNativeSeparators(edit.text().trimmed());
 }
 
-// Keeps a limit that is not a whole number of KiB, unless the person changed it.
-int limit_from(const QSpinBox& box, int before) {
-    return box.value() == to_kib(before) ? before : box.value() * 1024;
-}
-
-// The service counts bytes, and people think in KiB.
-QSpinBox* limit_box(int bytes) {
+QSpinBox* count_box(int count) {
     auto* const box = new QSpinBox;
-    box->setRange(0, 2'000'000); // in bytes this still fits in an int
-    box->setSingleStep(100);
-    box->setGroupSeparatorShown(true);
-    box->setSuffix(SettingsDialog::tr(" KiB/s"));
+    box->setRange(0, 1000);
     box->setSpecialValueText(SettingsDialog::tr("No limit"));
-    box->setValue(to_kib(bytes));
+    box->setValue(count);
     return box;
+}
+
+QLabel* hint_label(const QString& text) {
+    auto* const hint = new QLabel(text);
+    hint->setWordWrap(true);
+    hint->setMinimumHeight(hint->heightForWidth(400));
+    hint->setForegroundRole(QPalette::PlaceholderText);
+    return hint;
 }
 
 } // namespace
@@ -44,29 +48,58 @@ QSpinBox* limit_box(int bytes) {
 SettingsDialog::SettingsDialog(const Settings& settings, Theme theme, QWidget* parent)
     : QDialog(parent), before_(settings),
       folder_(new QLineEdit(QDir::toNativeSeparators(settings.download_folder))),
-      download_limit_(limit_box(settings.download_limit)),
-      upload_limit_(limit_box(settings.upload_limit)), port_(new QSpinBox),
+      watched_folder_(new QLineEdit(QDir::toNativeSeparators(settings.watched_folder))),
+      download_limit_(new SpeedLimitBox(settings.download_limit)),
+      upload_limit_(new SpeedLimitBox(settings.upload_limit)),
+      schedule_(new ScheduleEditor(settings.schedule)),
+      max_downloads_(count_box(settings.max_active_downloads)),
+      max_seeds_(count_box(settings.max_active_seeds)),
+      seeding_(new SeedingLimitsEdit(settings.seeding)), port_(new QSpinBox),
       discovery_(new QCheckBox(tr("Find peers without a tracker"))), theme_(new QComboBox) {
     setWindowTitle(tr("Settings"));
-    setMinimumWidth(480);
+    setMinimumWidth(560);
     folder_->setObjectName("folder");
+    watched_folder_->setObjectName("watchedFolder");
+    watched_folder_->setPlaceholderText(tr("None"));
     download_limit_->setObjectName("downloadLimit");
     upload_limit_->setObjectName("uploadLimit");
+    max_downloads_->setObjectName("maxDownloads");
+    max_seeds_->setObjectName("maxSeeds");
 
+    auto* const tabs = new QTabWidget;
+    const auto add_tab = [tabs](const QString& name) {
+        auto* const page = new QWidget;
+        tabs->addTab(page, name);
+        return new QVBoxLayout(page);
+    };
+    // A field for a folder, with a button that opens the system's folder window.
+    const auto add_folder_row = [this](QFormLayout* form, const QString& label, QLineEdit* edit) {
+        auto* const change = new QPushButton(tr("Change…"));
+        change->setAutoDefault(false);
+        auto* const row = new QHBoxLayout;
+        row->addWidget(edit);
+        row->addWidget(change);
+        form->addRow(label, row);
+        qobject_cast<QLabel*>(form->labelForField(row))->setBuddy(edit);
+        connect(change, &QPushButton::clicked, this, [this, edit] {
+            const QString path =
+                QFileDialog::getExistingDirectory(this, tr("Choose a folder"), edit->text());
+            if (!path.isEmpty()) {
+                edit->setText(QDir::toNativeSeparators(path));
+            }
+        });
+    };
+
+    QVBoxLayout* const general = add_tab(tr("General"));
     auto* const downloads = new QGroupBox(tr("Downloads"));
     auto* const downloads_form = new QFormLayout(downloads);
     downloads_form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    auto* const change = new QPushButton(tr("Change…"));
-    auto* const folder_row = new QHBoxLayout;
-    folder_row->addWidget(folder_);
-    folder_row->addWidget(change);
-    downloads_form->addRow(tr("&Save new torrents to:"), folder_row);
-    qobject_cast<QLabel*>(downloads_form->labelForField(folder_row))->setBuddy(folder_);
-
-    auto* const speed = new QGroupBox(tr("Speed"));
-    auto* const speed_form = new QFormLayout(speed);
-    speed_form->addRow(tr("&Download limit:"), download_limit_);
-    speed_form->addRow(tr("&Upload limit:"), upload_limit_);
+    add_folder_row(downloads_form, tr("&Save new torrents to:"), folder_);
+    add_folder_row(downloads_form, tr("&Watched folder:"), watched_folder_);
+    downloads_form->addRow(
+        hint_label(tr("Adds every .torrent file that you put into the watched folder, and renames "
+                      "the file to end in .added.")));
+    general->addWidget(downloads);
 
     auto* const network = new QGroupBox(tr("Network"));
     auto* const network_form = new QFormLayout(network);
@@ -76,18 +109,10 @@ SettingsDialog::SettingsDialog(const Settings& settings, Theme theme, QWidget* p
     network_form->addRow(tr("&Port for incoming peers:"), port_);
     discovery_->setChecked(settings.discovery);
     network_form->addRow(discovery_);
-    auto* const hint =
-        new QLabel(tr("Uses DHT and your local network, and asks your router to open the port. "
-                      "Magnet links without a tracker need this."));
-    hint->setWordWrap(true);
-    hint->setMinimumHeight(hint->heightForWidth(400));
-    hint->setForegroundRole(QPalette::PlaceholderText);
-    network_form->addRow(hint);
-
-    auto* const layout = new QVBoxLayout(this);
-    layout->addWidget(downloads);
-    layout->addWidget(speed);
-    layout->addWidget(network);
+    network_form->addRow(
+        hint_label(tr("Uses DHT and your local network, and asks your router to open the port. "
+                      "Magnet links without a tracker need this.")));
+    general->addWidget(network);
 
     theme_->addItem(tr("Same as the system"), QVariant::fromValue(Theme::system));
     theme_->addItem(tr("Light"), QVariant::fromValue(Theme::light));
@@ -96,32 +121,69 @@ SettingsDialog::SettingsDialog(const Settings& settings, Theme theme, QWidget* p
     auto* const window = new QGroupBox(tr("Window"));
     auto* const window_form = new QFormLayout(window);
     window_form->addRow(tr("&Theme:"), theme_);
-    layout->addWidget(window);
+    general->addWidget(window);
     window->setVisible(can_choose_theme());
+    general->addStretch();
+
+    QVBoxLayout* const speed = add_tab(tr("Speed"));
+    auto* const limits = new QGroupBox(tr("Usual limits"));
+    auto* const limits_form = new QFormLayout(limits);
+    limits_form->addRow(tr("&Download limit:"), download_limit_);
+    limits_form->addRow(tr("&Upload limit:"), upload_limit_);
+    speed->addWidget(limits);
+    auto* const schedule = new QGroupBox(tr("Schedule"));
+    auto* const schedule_layout = new QVBoxLayout(schedule);
+    schedule_layout->addWidget(
+        hint_label(tr("Replaces the usual limits at these times. When several entries match, the "
+                      "first one applies.")));
+    schedule_layout->addWidget(schedule_, 1);
+    speed->addWidget(schedule, 1);
+
+    QVBoxLayout* const queue = add_tab(tr("Queue and seeding"));
+    auto* const active = new QGroupBox(tr("Queue"));
+    auto* const active_form = new QFormLayout(active);
+    active_form->addRow(tr("&Downloads at once:"), max_downloads_);
+    active_form->addRow(tr("&Finished torrents seeding at once:"), max_seeds_);
+    active_form->addRow(
+        hint_label(tr("The others wait for their turn. Torrents that have not moved any data for "
+                      "about a minute do not count.")));
+    queue->addWidget(active);
+    auto* const seeding = new QGroupBox(tr("Seeding"));
+    auto* const seeding_layout = new QVBoxLayout(seeding);
+    seeding_layout->addWidget(seeding_);
+    seeding_layout->addWidget(
+        hint_label(tr("The torrent is paused at whichever comes first. Resume it to keep "
+                      "seeding.")));
+    queue->addWidget(seeding);
+    queue->addStretch();
 
     auto* const buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    auto* const layout = new QVBoxLayout(this);
+    layout->addWidget(tabs);
     layout->addWidget(buttons);
 
-    connect(change, &QPushButton::clicked, this, [this] {
-        const QString path =
-            QFileDialog::getExistingDirectory(this, tr("Choose a folder"), folder_->text());
-        if (!path.isEmpty()) {
-            folder_->setText(QDir::toNativeSeparators(path));
-        }
-    });
-    connect(folder_, &QLineEdit::textChanged, this, [buttons](const QString& text) {
+    const auto check = [this, buttons] {
+        const QString watched = path_in(*watched_folder_);
         buttons->button(QDialogButtonBox::Save)
-            ->setEnabled(QDir::isAbsolutePath(QDir::fromNativeSeparators(text.trimmed())));
-    });
+            ->setEnabled(QDir::isAbsolutePath(path_in(*folder_)) &&
+                         (watched.isEmpty() || QDir::isAbsolutePath(watched)));
+    };
+    connect(folder_, &QLineEdit::textChanged, this, check);
+    connect(watched_folder_, &QLineEdit::textChanged, this, check);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 }
 
 Settings SettingsDialog::settings() const {
     Settings settings = before_;
-    settings.download_folder = QDir::fromNativeSeparators(folder_->text().trimmed());
-    settings.download_limit = limit_from(*download_limit_, before_.download_limit);
-    settings.upload_limit = limit_from(*upload_limit_, before_.upload_limit);
+    settings.download_folder = path_in(*folder_);
+    settings.watched_folder = path_in(*watched_folder_);
+    settings.download_limit = download_limit_->limit();
+    settings.upload_limit = upload_limit_->limit();
+    settings.schedule = schedule_->schedule();
+    settings.max_active_downloads = max_downloads_->value();
+    settings.max_active_seeds = max_seeds_->value();
+    settings.seeding = seeding_->limits();
     settings.listen_port = port_->value();
     settings.discovery = discovery_->isChecked();
     return settings;

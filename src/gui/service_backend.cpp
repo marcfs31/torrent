@@ -32,6 +32,7 @@ ServiceBackend::ServiceBackend(const Client::Options& options, QObject* parent)
     });
     connect(&client_, &Client::settings_changed, this,
             [this](const Settings& settings) { settings_ = settings; });
+    connect(&client_, &Client::rules_status_changed, this, &ServiceBackend::set_rules_status);
 }
 
 void ServiceBackend::start() {
@@ -52,6 +53,11 @@ void ServiceBackend::connected() {
         ready_ = true;
         emit connection_changed(true, {});
         client_.subscribe();
+        client_.rules_status(this, [this](const api::Result<RulesStatus>& status) {
+            if (status) {
+                set_rules_status(*status);
+            }
+        });
         details_timer_.start();
         refresh_details();
     });
@@ -64,6 +70,12 @@ void ServiceBackend::lost(const QString& problem) {
     torrents_.clear();
     emit connection_changed(false, problem);
     publish();
+    set_rules_status({});
+}
+
+void ServiceBackend::set_rules_status(const RulesStatus& status) {
+    rules_status_ = status;
+    emit rules_status_changed(status);
 }
 
 void ServiceBackend::publish() {
@@ -134,6 +146,23 @@ void ServiceBackend::set_wanted(const QString& id, const QList<int>& files) {
         report_failure<api::Done>()(result);
         refresh_details();
     });
+}
+
+void ServiceBackend::move_in_queue(const QString& id, int position) {
+    client_.move_in_queue(id, position, this, report_failure<api::Done>());
+}
+
+void ServiceBackend::ask_limits(const QString& id) {
+    client_.torrent_limits(id, this, [this, id](const api::Result<TorrentLimits>& result) {
+        if (result) {
+            emit limits_received(id, *result);
+        }
+        report_failure<TorrentLimits>()(result);
+    });
+}
+
+void ServiceBackend::set_limits(const QString& id, const TorrentLimits& limits) {
+    client_.set_torrent_limits(id, limits, this, report_failure<TorrentLimits>());
 }
 
 void ServiceBackend::watch(const QString& id) {

@@ -10,6 +10,7 @@
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <limits>
 
 namespace torrent::gui {
 
@@ -176,6 +177,42 @@ void SampleBackend::set_wanted(const QString& id, const QList<int>& files) {
     }
 }
 
+void SampleBackend::move_in_queue(const QString& id, int position) {
+    QStringList queue;
+    for (const Item& item : items_) {
+        if (item.torrent.queue_position >= 0) {
+            queue.append(item.torrent.id);
+        }
+    }
+    std::sort(queue.begin(), queue.end(), [this](const QString& a, const QString& b) {
+        return find(a)->torrent.queue_position < find(b)->torrent.queue_position;
+    });
+    if (queue.removeOne(id)) {
+        queue.insert(std::clamp<qsizetype>(position, 0, queue.size()), id);
+    }
+    for (int place = 0; place < queue.size(); ++place) {
+        find(queue[place])->torrent.queue_position = place;
+    }
+    publish();
+}
+
+void SampleBackend::ask_limits(const QString& id) {
+    if (const Item* const item = find(id)) {
+        emit limits_received(id, item->limits);
+    }
+}
+
+void SampleBackend::set_limits(const QString& id, const TorrentLimits& limits) {
+    if (Item* const item = find(id)) {
+        item->limits = limits;
+    }
+}
+
+void SampleBackend::set_rules_status(const RulesStatus& status) {
+    rules_status_ = status;
+    emit rules_status_changed(status);
+}
+
 void SampleBackend::watch(const QString& id) {
     watched_ = id;
     publish();
@@ -251,7 +288,30 @@ QList<File> SampleBackend::files(const QString& id) const {
     return {};
 }
 
+void SampleBackend::update_queue() {
+    // Closes the gaps, and puts new downloads at the end.
+    QList<Item*> queue;
+    for (Item& item : items_) {
+        if (item.torrent.finished) {
+            item.torrent.queue_position = -1;
+        } else {
+            queue.append(&item);
+        }
+    }
+    std::stable_sort(queue.begin(), queue.end(), [](const Item* a, const Item* b) {
+        const auto place = [](const Item* item) {
+            const int position = item->torrent.queue_position;
+            return position < 0 ? std::numeric_limits<int>::max() : position;
+        };
+        return place(a) < place(b);
+    });
+    for (int place = 0; place < queue.size(); ++place) {
+        queue[place]->torrent.queue_position = place;
+    }
+}
+
 void SampleBackend::publish() {
+    update_queue();
     if (!connected_) {
         emit torrents_changed({});
         return;
