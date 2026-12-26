@@ -3,10 +3,15 @@
 #include "cli/terminal.h"
 #include "engine/engine.h"
 #include "engine/text.h"
+#include "web/web_link.h"
+
+#include <QEventLoop>
+#include <QNetworkAccessManager>
 
 #include <chrono>
 #include <csignal>
 #include <iostream>
+#include <stdexcept>
 #include <thread>
 
 namespace torrent::cli {
@@ -84,6 +89,35 @@ Status follow(const Engine& engine, const Engine::Id& id, Progress& progress) {
     }
 }
 
+// Downloads the .torrent file if the source is a web link. Throws std::runtime_error.
+Engine::Source open_source(const std::string& source) {
+    const QString link = QString::fromStdString(source);
+    if (!is_web_link(link)) {
+        return source;
+    }
+    QNetworkAccessManager network;
+    WebDownload download(network, link);
+    QEventLoop loop;
+    WebTorrent result;
+    QString problem;
+    QObject::connect(&download, &WebDownload::finished, &loop, [&](const WebTorrent& torrent) {
+        result = torrent;
+        loop.quit();
+    });
+    QObject::connect(&download, &WebDownload::failed, &loop, [&](const QString& reason) {
+        problem = reason;
+        loop.quit();
+    });
+    loop.exec();
+    if (!problem.isEmpty()) {
+        throw std::runtime_error(problem.toStdString());
+    }
+    if (!result.magnet.isEmpty()) {
+        return result.magnet.toStdString();
+    }
+    return std::vector<char>(result.file.cbegin(), result.file.cend());
+}
+
 int stopped(const Status& status) {
     if (status.state == State::failed) {
         std::cerr << "The download failed: " << printable(status.error) << '\n';
@@ -96,6 +130,8 @@ int stopped(const Status& status) {
 } // namespace
 
 int get(const GetOptions& options) {
+    // First, because the event loop would not notice the signals below.
+    const Engine::Source source = open_source(options.source);
     std::signal(SIGINT, on_interrupt);
     std::signal(SIGTERM, on_interrupt);
     EngineOptions engine_options;
@@ -103,7 +139,7 @@ int get(const GetOptions& options) {
     Engine engine(engine_options);
 
     const std::u8string folder(options.folder.begin(), options.folder.end());
-    const Engine::Id id = engine.add(options.source, {.folder = folder, .peers = options.peers});
+    const Engine::Id id = engine.add(source, {.folder = folder, .peers = options.peers});
 
     Progress progress;
     Status status = follow(engine, id, progress);

@@ -13,6 +13,7 @@
 #include "gui/settings_dialog.h"
 #include "gui/theme.h"
 #include "gui/update_check.h"
+#include "web/web_link.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -67,18 +68,19 @@ QString filter_name(Filter filter) {
     return {};
 }
 
-// Magnet links and .torrent files in something that was dropped on the window.
+// Links and .torrent files in something that was dropped on the window.
 QStringList sources_in(const QMimeData& data) {
     QStringList sources;
     for (const QUrl& url : data.urls()) {
         if (url.isLocalFile() && url.path().endsWith(".torrent", Qt::CaseInsensitive)) {
             sources << url.toLocalFile();
-        } else if (is_magnet(url.toString())) {
+        } else if (is_magnet(url.toString()) || is_web_link(url.toString())) {
             sources << url.toString(QUrl::FullyEncoded);
         }
     }
-    if (sources.isEmpty() && is_magnet(data.text().trimmed())) {
-        sources << data.text().trimmed();
+    const QString text = data.text().trimmed();
+    if (sources.isEmpty() && (is_magnet(text) || is_web_link(text))) {
+        sources << text;
     }
     return sources;
 }
@@ -487,7 +489,8 @@ void MainWindow::update_page() {
         empty_text_->setText(problem_text(problem_));
     } else if (!any) {
         empty_title_->setText(tr("No torrents yet"));
-        empty_text_->setText(tr("Add a magnet link or a .torrent file, or drop one here."));
+        empty_text_->setText(
+            tr("Add a magnet link, a web link or a .torrent file, or drop one here."));
     } else {
         empty_title_->setText(tr("Nothing to show"));
         empty_text_->setText(tr("No torrent matches this filter and search."));
@@ -515,7 +518,11 @@ void MainWindow::add_from_clipboard() {
         return;
     }
     const QString text = QGuiApplication::clipboard()->text().trimmed();
-    open_add_dialog(is_magnet(text) ? text : QString());
+    // Any other web link is more likely to be there for something else.
+    const bool usable =
+        is_magnet(text) ||
+        (is_web_link(text) && QUrl(text).path().endsWith(".torrent", Qt::CaseInsensitive));
+    open_add_dialog(usable ? text : QString());
 }
 
 void MainWindow::open_add_dialog(const QString& source) {

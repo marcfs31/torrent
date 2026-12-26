@@ -1,0 +1,32 @@
+#compdef torrent
+# Completes the torrent command in zsh.
+
+_torrent() {
+    local line
+    local -a lines found
+    lines=("${(@f)$("${(Q)words[1]/#\~/$HOME}" __complete "=${(Q)PREFIX}" "${(@Q)words[2,CURRENT-1]}" 2> /dev/null)}")
+    for line in $lines; do
+        case $line in
+            :files)
+                [[ $PREFIX == -*=* ]] && compset -P '*='
+                _files -g '(#i)*.torrent'
+                return
+                ;;
+            :folders)
+                [[ $PREFIX == -*=* ]] && compset -P '*='
+                _files -/
+                return
+                ;;
+            *$'\t'*) found+=("${${line%%$'\t'*}//:/\\:}:${line#*$'\t'}") ;;
+            ?*) found+=("${line//:/\\:}") ;;
+        esac
+    done
+    _describe -V 'torrent' found
+}
+
+# Works both as a file in $fpath and with: source <(torrent completion zsh)
+if [[ $funcstack[1] == _torrent ]]; then
+    _torrent "$@"
+else
+    compdef _torrent torrent
+fi

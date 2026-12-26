@@ -95,6 +95,8 @@ TEST_CASE("problems from the service are translated as far as they are known") {
           "No se ha podido leer el archivo: something %1 new");
     CHECK(problem_text("Could not add a. %2: b.torrent. The .torrent file is not valid: odd") ==
           "No se ha podido añadir a. %2: b.torrent. El archivo .torrent no es válido: odd");
+    CHECK(problem_text("The website answered with error 404.") ==
+          "El sitio web ha respondido con el error 404.");
     CHECK(problem_text("Something new.") == "Something new.");
     CHECK(problem_text("").isEmpty());
 }

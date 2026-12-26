@@ -3,6 +3,7 @@
 #include "gui/file_tree.h"
 #include "gui/format.h"
 #include "gui/problem_text.h"
+#include "web/web_link.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -35,6 +36,10 @@ qint64 free_bytes(const QString& folder) {
     return QStorageInfo(dir).bytesAvailable();
 }
 
+bool is_link(const QString& source) {
+    return is_magnet(source) || is_web_link(source);
+}
+
 } // namespace
 
 AddDialog::AddDialog(Backend& backend, const QString& source, QWidget* parent)
@@ -47,7 +52,7 @@ AddDialog::AddDialog(Backend& backend, const QString& source, QWidget* parent)
     resize(640, 520);
 
     source_->setObjectName("source");
-    source_->setPlaceholderText(tr("Magnet link or .torrent file"));
+    source_->setPlaceholderText(tr("Magnet link, web link or .torrent file"));
     source_->setClearButtonEnabled(true);
     folder_->setObjectName("folder");
     folder_->setText(QDir::toNativeSeparators(backend.settings().download_folder));
@@ -163,7 +168,7 @@ QString AddDialog::source() const {
 
 AddRequest AddDialog::request() const {
     AddRequest request;
-    request.source = is_magnet(source()) ? source() : QDir::fromNativeSeparators(source());
+    request.source = is_link(source()) ? source() : QDir::fromNativeSeparators(source());
     request.folder = QDir::fromNativeSeparators(folder_->text().trimmed());
     request.paused = !start_->isChecked();
     if (has_files_) {
@@ -193,7 +198,7 @@ void AddDialog::source_edited() {
     has_files_ = false;
     if (source().isEmpty()) {
         delay_.stop();
-        show_message(tr("Paste a magnet link, or choose a .torrent file."));
+        show_message(tr("Paste a magnet link or a web link, or choose a .torrent file."));
     } else {
         delay_.start();
         show_message(tr("Reading…"));
@@ -207,6 +212,8 @@ void AddDialog::load_preview() {
     if (is_magnet(source())) {
         show_message(tr("Getting the file list from other peers. This can take a few minutes.\n"
                         "You can add the torrent now to download all of its files."));
+    } else if (is_web_link(source())) {
+        show_message(tr("Downloading the .torrent file…"));
     }
     update_buttons();
 }
@@ -252,9 +259,9 @@ void AddDialog::update_summary() {
 }
 
 void AddDialog::update_buttons() {
-    // A magnet link can be added before its files are known.
+    // A link can be added before its files are known.
     const bool ready =
-        has_files_ ? !files_->wanted().isEmpty() : preview_ != 0 && is_magnet(source());
+        has_files_ ? !files_->wanted().isEmpty() : preview_ != 0 && is_link(source());
     add_->setEnabled(ready && !folder_->text().trimmed().isEmpty());
 }
 

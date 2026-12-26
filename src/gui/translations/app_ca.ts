@@ -24,10 +24,6 @@
         <translation>L&apos;enllaç magnètic no és vàlid: %1</translation>
     </message>
     <message>
-        <source>Web links are not supported yet. Download the .torrent file first.</source>
-        <translation>Encara no s&apos;admeten enllaços web. Baixeu primer el fitxer .torrent.</translation>
-    </message>
-    <message>
         <source>The .torrent file is not valid: %1</source>
         <translation>El fitxer .torrent no és vàlid: %1</translation>
     </message>
@@ -130,6 +126,42 @@
     <message>
         <source>The disk is full.</source>
         <translation>El disc és ple.</translation>
+    </message>
+    <message>
+        <source>The web link is not valid.</source>
+        <translation>L&apos;enllaç web no és vàlid.</translation>
+    </message>
+    <message>
+        <source>The file behind this link is too large to be a .torrent file.</source>
+        <translation>El fitxer d&apos;aquest enllaç és massa gran per ser un fitxer .torrent.</translation>
+    </message>
+    <message>
+        <source>The website refused access (error %1). If you need to sign in there, download the .torrent file in your browser.</source>
+        <translation>El lloc web ha denegat l&apos;accés (error %1). Si cal iniciar-hi sessió, baixeu el fitxer .torrent amb el navegador.</translation>
+    </message>
+    <message>
+        <source>The website answered with error %1.</source>
+        <translation>El lloc web ha respost amb l&apos;error %1.</translation>
+    </message>
+    <message>
+        <source>The website took too long to answer.</source>
+        <translation>El lloc web ha trigat massa a respondre.</translation>
+    </message>
+    <message>
+        <source>Could not download the .torrent file: %1</source>
+        <translation>No s&apos;ha pogut baixar el fitxer .torrent: %1</translation>
+    </message>
+    <message>
+        <source>This link does not lead to a .torrent file. Open it in your browser and download the file there.</source>
+        <translation>Aquest enllaç no porta a un fitxer .torrent. Obriu-lo al navegador i baixeu-ne el fitxer des d&apos;allà.</translation>
+    </message>
+    <message>
+        <source>The website forwards this link too many times.</source>
+        <translation>El lloc web redirigeix aquest enllaç massa vegades.</translation>
+    </message>
+    <message>
+        <source>The website forwards this link to an address that is not secure.</source>
+        <translation>El lloc web redirigeix aquest enllaç a una adreça que no és segura.</translation>
     </message>
 </context>
 <context>
@@ -249,10 +281,6 @@
         <translation>Afegeix un torrent</translation>
     </message>
     <message>
-        <source>Magnet link or .torrent file</source>
-        <translation>Enllaç magnètic o fitxer .torrent</translation>
-    </message>
-    <message>
         <source>Choose file…</source>
         <translation>Tria un fitxer…</translation>
     </message>
@@ -285,10 +313,6 @@
         <translation>Trieu una carpeta</translation>
     </message>
     <message>
-        <source>Paste a magnet link, or choose a .torrent file.</source>
-        <translation>Enganxeu un enllaç magnètic o trieu un fitxer .torrent.</translation>
-    </message>
-    <message>
         <source>Reading…</source>
         <translation>S&apos;està llegint…</translation>
     </message>
@@ -313,6 +337,18 @@ Podeu afegir el torrent ara per baixar-ne tots els fitxers.</translation>
     <message>
         <source> (%1 free)</source>
         <translation> (%1 lliures)</translation>
+    </message>
+    <message>
+        <source>Magnet link, web link or .torrent file</source>
+        <translation>Enllaç magnètic, enllaç web o fitxer .torrent</translation>
+    </message>
+    <message>
+        <source>Paste a magnet link or a web link, or choose a .torrent file.</source>
+        <translation>Enganxeu un enllaç magnètic o un enllaç web, o trieu un fitxer .torrent.</translation>
+    </message>
+    <message>
+        <source>Downloading the .torrent file…</source>
+        <translation>S&apos;està baixant el fitxer .torrent…</translation>
     </message>
 </context>
 <context>
@@ -621,10 +657,6 @@ Podeu afegir el torrent ara per baixar-ne tots els fitxers.</translation>
         <translation>Encara no hi ha cap torrent</translation>
     </message>
     <message>
-        <source>Add a magnet link or a .torrent file, or drop one here.</source>
-        <translation>Afegiu un enllaç magnètic o un fitxer .torrent, o deixeu-lo anar aquí.</translation>
-    </message>
-    <message>
         <source>Nothing to show</source>
         <translation>No hi ha res per mostrar</translation>
     </message>
@@ -664,6 +696,10 @@ Podeu afegir el torrent ara per baixar-ne tots els fitxers.</translation>
         <source>&lt;h3&gt;Fors Torrent %1&lt;/h3&gt;&lt;p&gt;Copyright © 2026 Marc Fors. All rights reserved.&lt;/p&gt;&lt;p&gt;Uses the Qt %2 libraries under the GNU LGPL version 3, and libtorrent %3.&lt;/p&gt;&lt;p&gt;The licenses folder installed with the app has the full license texts.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Fors Torrent %1&lt;/h3&gt;&lt;p&gt;Copyright © 2026 Marc Fors. Tots els drets reservats.&lt;/p&gt;&lt;p&gt;Fa servir les biblioteques Qt %2 sota la llicència GNU LGPL versió 3, i libtorrent %3.&lt;/p&gt;&lt;p&gt;La carpeta de llicències (licenses) instal·lada amb l&apos;aplicació en conté els textos complets.&lt;/p&gt;</translation>
     </message>
+    <message>
+        <source>Add a magnet link, a web link or a .torrent file, or drop one here.</source>
+        <translation>Afegiu un enllaç magnètic, un enllaç web o un fitxer .torrent, o deixeu-lo anar aquí.</translation>
+    </message>
 </context>
 <context>
     <name>torrent::gui::SampleBackend</name>
@@ -672,12 +708,12 @@ Podeu afegir el torrent ara per baixar-ne tots els fitxers.</translation>
         <translation>S&apos;ha aturat la demostració.</translation>
     </message>
     <message>
-        <source>This is not a magnet link or a .torrent file.</source>
-        <translation>Això no és un enllaç magnètic ni un fitxer .torrent.</translation>
-    </message>
-    <message>
         <source>Unnamed torrent</source>
         <translation>Torrent sense nom</translation>
+    </message>
+    <message>
+        <source>This is not a magnet link, a web link or a .torrent file.</source>
+        <translation>Això no és un enllaç magnètic, un enllaç web ni un fitxer .torrent.</translation>
     </message>
 </context>
 <context>

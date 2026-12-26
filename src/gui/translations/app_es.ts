@@ -24,10 +24,6 @@
         <translation>El enlace magnético no es válido: %1</translation>
     </message>
     <message>
-        <source>Web links are not supported yet. Download the .torrent file first.</source>
-        <translation>Todavía no se admiten enlaces web. Descarga primero el archivo .torrent.</translation>
-    </message>
-    <message>
         <source>The .torrent file is not valid: %1</source>
         <translation>El archivo .torrent no es válido: %1</translation>
     </message>
@@ -130,6 +126,42 @@
     <message>
         <source>The disk is full.</source>
         <translation>El disco está lleno.</translation>
+    </message>
+    <message>
+        <source>The web link is not valid.</source>
+        <translation>El enlace web no es válido.</translation>
+    </message>
+    <message>
+        <source>The file behind this link is too large to be a .torrent file.</source>
+        <translation>El archivo de este enlace es demasiado grande para ser un archivo .torrent.</translation>
+    </message>
+    <message>
+        <source>The website refused access (error %1). If you need to sign in there, download the .torrent file in your browser.</source>
+        <translation>El sitio web ha denegado el acceso (error %1). Si hay que iniciar sesión, descarga el archivo .torrent con tu navegador.</translation>
+    </message>
+    <message>
+        <source>The website answered with error %1.</source>
+        <translation>El sitio web ha respondido con el error %1.</translation>
+    </message>
+    <message>
+        <source>The website took too long to answer.</source>
+        <translation>El sitio web ha tardado demasiado en responder.</translation>
+    </message>
+    <message>
+        <source>Could not download the .torrent file: %1</source>
+        <translation>No se ha podido descargar el archivo .torrent: %1</translation>
+    </message>
+    <message>
+        <source>This link does not lead to a .torrent file. Open it in your browser and download the file there.</source>
+        <translation>Este enlace no lleva a un archivo .torrent. Ábrelo en tu navegador y descarga el archivo desde allí.</translation>
+    </message>
+    <message>
+        <source>The website forwards this link too many times.</source>
+        <translation>El sitio web redirige este enlace demasiadas veces.</translation>
+    </message>
+    <message>
+        <source>The website forwards this link to an address that is not secure.</source>
+        <translation>El sitio web redirige este enlace a una dirección que no es segura.</translation>
     </message>
 </context>
 <context>
@@ -249,10 +281,6 @@
         <translation>Añadir torrent</translation>
     </message>
     <message>
-        <source>Magnet link or .torrent file</source>
-        <translation>Enlace magnético o archivo .torrent</translation>
-    </message>
-    <message>
         <source>Choose file…</source>
         <translation>Elegir archivo…</translation>
     </message>
@@ -285,10 +313,6 @@
         <translation>Elige una carpeta</translation>
     </message>
     <message>
-        <source>Paste a magnet link, or choose a .torrent file.</source>
-        <translation>Pega un enlace magnético o elige un archivo .torrent.</translation>
-    </message>
-    <message>
         <source>Reading…</source>
         <translation>Leyendo…</translation>
     </message>
@@ -313,6 +337,18 @@ Puedes añadir el torrent ahora para descargar todos sus archivos.</translation>
     <message>
         <source> (%1 free)</source>
         <translation> (%1 libres)</translation>
+    </message>
+    <message>
+        <source>Magnet link, web link or .torrent file</source>
+        <translation>Enlace magnético, enlace web o archivo .torrent</translation>
+    </message>
+    <message>
+        <source>Paste a magnet link or a web link, or choose a .torrent file.</source>
+        <translation>Pega un enlace magnético o un enlace web, o elige un archivo .torrent.</translation>
+    </message>
+    <message>
+        <source>Downloading the .torrent file…</source>
+        <translation>Descargando el archivo .torrent…</translation>
     </message>
 </context>
 <context>
@@ -621,10 +657,6 @@ Puedes añadir el torrent ahora para descargar todos sus archivos.</translation>
         <translation>Todavía no hay torrents</translation>
     </message>
     <message>
-        <source>Add a magnet link or a .torrent file, or drop one here.</source>
-        <translation>Añade un enlace magnético o un archivo .torrent, o suéltalo aquí.</translation>
-    </message>
-    <message>
         <source>Nothing to show</source>
         <translation>No hay nada que mostrar</translation>
     </message>
@@ -664,6 +696,10 @@ Puedes añadir el torrent ahora para descargar todos sus archivos.</translation>
         <source>&lt;h3&gt;Fors Torrent %1&lt;/h3&gt;&lt;p&gt;Copyright © 2026 Marc Fors. All rights reserved.&lt;/p&gt;&lt;p&gt;Uses the Qt %2 libraries under the GNU LGPL version 3, and libtorrent %3.&lt;/p&gt;&lt;p&gt;The licenses folder installed with the app has the full license texts.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Fors Torrent %1&lt;/h3&gt;&lt;p&gt;Copyright © 2026 Marc Fors. Todos los derechos reservados.&lt;/p&gt;&lt;p&gt;Usa las bibliotecas Qt %2 bajo la licencia GNU LGPL versión 3, y libtorrent %3.&lt;/p&gt;&lt;p&gt;La carpeta de licencias (licenses) instalada con la aplicación contiene los textos completos.&lt;/p&gt;</translation>
     </message>
+    <message>
+        <source>Add a magnet link, a web link or a .torrent file, or drop one here.</source>
+        <translation>Añade un enlace magnético, un enlace web o un archivo .torrent, o suéltalo aquí.</translation>
+    </message>
 </context>
 <context>
     <name>torrent::gui::SampleBackend</name>
@@ -672,12 +708,12 @@ Puedes añadir el torrent ahora para descargar todos sus archivos.</translation>
         <translation>Se ha detenido la demostración.</translation>
     </message>
     <message>
-        <source>This is not a magnet link or a .torrent file.</source>
-        <translation>Esto no es un enlace magnético ni un archivo .torrent.</translation>
-    </message>
-    <message>
         <source>Unnamed torrent</source>
         <translation>Torrent sin nombre</translation>
+    </message>
+    <message>
+        <source>This is not a magnet link, a web link or a .torrent file.</source>
+        <translation>Esto no es un enlace magnético, un enlace web ni un archivo .torrent.</translation>
     </message>
 </context>
 <context>

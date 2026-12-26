@@ -24,6 +24,9 @@ namespace {
 // A client that stops reading is dropped before its unread messages fill the memory.
 constexpr qint64 most_unread = qint64{64} * 1024 * 1024;
 
+constexpr qsizetype most_fetched = 8;
+constexpr auto fetched_lifetime = 1h;
+
 class RequestError : public std::exception {
 public:
     RequestError(api::Error::Code code, QString message) : error_{code, std::move(message)} {}
@@ -126,9 +129,7 @@ std::vector<std::string> to_std(const QStringList& list) {
 
 // A client runs in another folder than the service, so only full paths make sense.
 void check_source(const QString& source) {
-    const bool is_link = source.startsWith("magnet:", Qt::CaseInsensitive) ||
-                         source.startsWith("http://", Qt::CaseInsensitive) ||
-                         source.startsWith("https://", Qt::CaseInsensitive);
+    const bool is_link = source.startsWith("magnet:", Qt::CaseInsensitive) || is_web_link(source);
     if (!is_link && !QDir::isAbsolutePath(source)) {
         bad_request("Send the full path of the .torrent file.");
     }
@@ -306,7 +307,7 @@ void Service::dropped(MessageStream* client) {
     if (clients_.remove(client) == 0) {
         return;
     }
-    drop_previews([client](const Request& request) { return request.client == client; });
+    drop_waiting([client](const Request& request) { return request.client == client; });
     client->close();
     client->deleteLater();
     if (std::none_of(clients_.cbegin(), clients_.cend(),
@@ -347,8 +348,7 @@ void Service::received(MessageStream* stream, const QJsonObject& message) {
         return;
     }
     Request request{stream, 0};
-    api::Error error;
-    try {
+    attempt(request, [&] {
         QString method;
         api::read(message, "id", request.id);
         api::read(message, "method", method);
@@ -367,6 +367,13 @@ void Service::received(MessageStream* stream, const QJsonObject& message) {
             throw RequestError(api::Error::Code::failed, "The background service is stopping.");
         }
         (*handler)(request, message.value("params").toObject());
+    });
+}
+
+void Service::attempt(const Request& request, const std::function<void()>& part) {
+    api::Error error;
+    try {
+        part();
         return;
     } catch (const RequestError& failure) {
         error = failure.error();
@@ -481,13 +488,58 @@ void Service::hello(const Request& request, const QJsonObject& params) {
     answer(request, api::to_json(info));
 }
 
+void Service::fetch(const Request& request, const QString& link,
+                    const std::function<void(const Engine::Source&)>& next) {
+    auto* const download = new WebDownload(network_, link, this);
+    downloads_.insert(download, request);
+    connect(download, &WebDownload::finished, this,
+            [this, download, request, next](const WebTorrent& result) {
+                downloads_.remove(download);
+                download->deleteLater();
+                attempt(request, [&] {
+                    if (result.magnet.isEmpty()) {
+                        next(std::vector<char>(result.file.cbegin(), result.file.cend()));
+                    } else {
+                        next(result.magnet.toStdString());
+                    }
+                });
+            });
+    connect(download, &WebDownload::failed, this, [this, download, request](const QString& reason) {
+        downloads_.remove(download);
+        download->deleteLater();
+        refuse(request, {api::Error::Code::failed, reason});
+    });
+}
+
+void Service::remember(const QString& link, const Engine::Source& source) {
+    fetched_.removeIf([&](const Fetched& known) { return known.link == link; });
+    if (fetched_.size() >= most_fetched) {
+        fetched_.removeFirst();
+    }
+    QElapsedTimer age;
+    age.start();
+    fetched_.append({link, source, age});
+}
+
 void Service::preview(const Request& request, const QJsonObject& params) {
     QString source;
     QStringList peers;
     api::read(params, "source", source);
     api::read(params, "peers", peers);
     check_source(source);
-    const Engine::Id id = engine_.open_preview(source.toStdString(), to_std(peers));
+    if (!is_web_link(source)) {
+        open_preview(request, source.toStdString(), peers);
+        return;
+    }
+    fetch(request, source, [this, request, source, peers](const Engine::Source& fetched) {
+        remember(source, fetched);
+        open_preview(request, fetched, peers);
+    });
+}
+
+void Service::open_preview(const Request& request, const Engine::Source& source,
+                           const QStringList& peers) {
+    const Engine::Id id = engine_.open_preview(source, to_std(peers));
     if (const auto contents = engine_.preview_contents(id)) {
         answer(request, to_json(*contents, engine_.contains(id)));
     } else {
@@ -507,7 +559,14 @@ void Service::got_details(const QString& id) {
     }
 }
 
-void Service::drop_previews(const std::function<bool(const Request&)>& matches) {
+void Service::drop_waiting(const std::function<bool(const Request&)>& matches) {
+    const auto downloads = downloads_.keys();
+    for (WebDownload* const download : downloads) {
+        if (matches(downloads_.value(download))) {
+            downloads_.remove(download);
+            delete download;
+        }
+    }
     const QStringList ids = previews_.uniqueKeys();
     previews_.removeIf([&](const QMultiHash<QString, Request>::iterator& preview) {
         return matches(preview.value());
@@ -533,10 +592,28 @@ void Service::add(const Request& request, const QJsonObject& params) {
     if (wanted.wanted_files) {
         options.wanted_files.emplace(wanted.wanted_files->cbegin(), wanted.wanted_files->cend());
     }
-    const Engine::Id id = engine_.add(wanted.source.toStdString(), options);
-    handle_events(); // stores it before the client hears that it was added
-    engine_.refresh();
-    answer(request, api::to_json(to_api(id, engine_.status(id))));
+    const auto finish = [this, request, options](const Engine::Source& source) {
+        const Engine::Id id = engine_.add(source, options);
+        handle_events(); // stores it before the client hears that it was added
+        engine_.refresh();
+        answer(request, api::to_json(to_api(id, engine_.status(id))));
+    };
+    if (!is_web_link(wanted.source)) {
+        finish(wanted.source.toStdString());
+        return;
+    }
+    fetched_.removeIf([](const Fetched& known) {
+        return known.age.hasExpired(std::chrono::milliseconds(fetched_lifetime).count());
+    });
+    const auto known =
+        std::find_if(fetched_.cbegin(), fetched_.cend(),
+                     [&](const Fetched& fetched) { return fetched.link == wanted.source; });
+    if (known == fetched_.cend()) {
+        fetch(request, wanted.source, finish);
+        return;
+    }
+    finish(known->source);
+    fetched_.erase(known); // the next time, the website may have a newer file
 }
 
 void Service::remove(const Request& request, const QJsonObject& params) {
@@ -776,7 +853,7 @@ void Service::cancel(const Request& request, const QJsonObject& params) {
     qint64 id = 0;
     api::read(params, "id", id);
     bool found = false;
-    drop_previews([&](const Request& open) {
+    drop_waiting([&](const Request& open) {
         const bool matches = open.client == request.client && open.id == id;
         found = found || matches;
         return matches;
@@ -864,6 +941,11 @@ void Service::stop() {
     refresh_timer_.stop();
     save_timer_.stop();
     rules_timer_.stop();
+    const auto downloads = std::exchange(downloads_, {});
+    for (auto download = downloads.cbegin(); download != downloads.cend(); ++download) {
+        refuse(download.value(), {api::Error::Code::failed, "The background service is stopping."});
+        delete download.key();
+    }
     engine_.save_changed();
     stop_timer_.start(10s);
     QMetaObject::invokeMethod(this, &Service::handle_events, Qt::QueuedConnection);

@@ -36,13 +36,15 @@ The first request has to be `hello`. If the protocol numbers differ, the client 
 
 ## Requests
 
+A `source` is a magnet link, a web link to a `.torrent` file, or the full path of one.
+
 | Method | Parameters | Result |
 | --- | --- | --- |
 | `hello` | `protocol`, `version` | ServiceInfo |
 | `subscribe` | | `torrents`, then events until the connection closes |
 | `list` | | `torrents` |
-| `preview` | `source`, `peers` | Preview. For a magnet link this waits for peers. |
-| `add` | AddRequest. For a magnet link, `wanted_files` needs a `preview` first. | Torrent |
+| `preview` | `source`, `peers` | Preview. For a magnet link this waits for peers, and for a web link for the website. |
+| `add` | AddRequest. For a magnet link, `wanted_files` needs a `preview` first. After the preview of a web link, this uses the same file. | Torrent |
 | `pause`, `resume`, `recheck` | `ids` | |
 | `remove` | `ids`, `delete_files` | |
 | `files` | `id` | `files` |
