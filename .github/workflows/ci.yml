@@ -169,3 +169,37 @@ jobs:
             build/packages/torrent-*.dmg
             build/packages/torrent-*.exe
           if-no-files-found: error
+
+  # A version tag prepares a draft release. Nothing is public until someone publishes it.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [format, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the version
+        run: |
+          version=$(sed -n 's/^project(torrent VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          test "$GITHUB_REF_NAME" = "v$version"
+
+      - name: Get the packages
+        uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v heading="## [$version]" '
+            index($0, "## [") == 1 { inside = index($0, heading) == 1; next }
+            inside' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          (cd packages && sha256sum -- * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Torrent $version" --notes-file notes.md packages/*
