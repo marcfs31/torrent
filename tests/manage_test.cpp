@@ -22,7 +22,7 @@ public:
     CommandLine() {
         torrent::api::Settings settings;
         settings.download_folder = QString::fromStdString(utf8(folder_.path() / "downloads"));
-        settings.listen_port = 0;
+        settings.listen_port = free_port();
         settings.discovery = false;
         torrent::Database(utf8(folder_.path() / "torrents.db"))
             .store_setting("general",
