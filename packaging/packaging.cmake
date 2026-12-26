@@ -36,26 +36,28 @@ if(TORRENT_BUILD_GUI)
     if(Qt6_VERSION VERSION_GREATER_EQUAL 6.5)
         if(APPLE)
             set(desktop_path Torrent.app)
-        else()
+            set(other_paths ${bin_dir}/$<TARGET_FILE_NAME:torrent_cli>
+                            ${bin_dir}/$<TARGET_FILE_NAME:torrent_service>)
+        elseif(WIN32)
             set(desktop_path ${bin_dir}/$<TARGET_FILE_NAME:torrent_desktop>)
+            set(other_paths ${bin_dir}/$<TARGET_FILE_NAME:torrent_cli>
+                            ${bin_dir}/$<TARGET_FILE_NAME:torrent_service>)
+        else()
+            # The built programs know where Qt is. The installed ones only look in the package,
+            # so Qt's script would not find the libraries to copy into it.
+            set(desktop_path $<TARGET_FILE:torrent_desktop>)
+            set(other_paths $<TARGET_FILE:torrent_cli> $<TARGET_FILE:torrent_service>)
         endif()
+        list(JOIN other_paths "\" \"" other_paths)
         qt_generate_deploy_script(TARGET torrent_desktop OUTPUT_SCRIPT deploy_script CONTENT "
 include(\"\${QT_DEPLOY_SUPPORT}\")
 qt_deploy_runtime_dependencies(
     EXECUTABLE \"${desktop_path}\"
-    ADDITIONAL_EXECUTABLES
-        \"${bin_dir}/$<TARGET_FILE_NAME:torrent_cli>\"
-        \"${bin_dir}/$<TARGET_FILE_NAME:torrent_service>\"
+    ADDITIONAL_EXECUTABLES \"${other_paths}\"
     GENERATE_QT_CONF
     NO_TRANSLATIONS)
 ")
         install(SCRIPT ${deploy_script})
-        if(UNIX AND NOT APPLE)
-            # Qt's script finds the libraries of the desktop app through its plugins. No plugin
-            # leads to this one, which the service and the command line need.
-            install(FILES $<TARGET_FILE:Qt6::Network> $<TARGET_SONAME_FILE:Qt6::Network>
-                    DESTINATION ${CMAKE_INSTALL_LIBDIR})
-        endif()
     else()
         message(STATUS "Qt ${Qt6_VERSION} cannot be bundled. Packages need Qt 6.5 or later.")
     endif()
