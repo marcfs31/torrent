@@ -77,7 +77,9 @@ TEST_CASE("an open window changes its language") {
 }
 
 TEST_CASE("numbers follow the language") {
-    const UseLanguage spanish("es");
+    // Not Spanish, because the country of the system decides there: a decimal point in the United
+    // States, a comma in Spain.
+    const UseLanguage catalan("ca");
     CHECK(size_text(1536) == "1,5 KiB");
     CHECK(percent_text(0.5) == "50,0 %");
 }
