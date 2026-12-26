@@ -57,7 +57,7 @@ TEST_CASE("the queue starts the next download when one finishes") {
     const auto b = engine.add(second.torrent_file(), {folder.path(), {second.address()}});
     CHECK(engine.status(a).queue_position == 0);
     CHECK(engine.status(b).queue_position == 1);
-    CHECK(stands_still(engine, b));
+    wait_for([&] { return engine.status(b).state == State::queued; });
 
     engine.move_in_queue(b, 0);
     CHECK(engine.status(a).queue_position == 1);
@@ -79,7 +79,7 @@ TEST_CASE("the schedule pauses and resumes transfers") {
     const auto id = engine.add(seeder.torrent_file(), {folder.path(), {seeder.address()}});
     CHECK(stands_still(engine, id));
     CHECK(engine.status(id).state != State::finished);
-    CHECK_FALSE(engine.status(id).paused);
+    CHECK(engine.status(id).state != State::paused);
 
     CHECK(runner.tick(tuesday_noon).empty());
     CHECK_FALSE(runner.paused_by_schedule());
@@ -125,19 +125,18 @@ TEST_CASE("a torrent stops at its seeding limit, once") {
     RuleRunner runner(engine);
     runner.set_rules({});
     const auto id = engine.add(seeder.torrent_file(), {folder.path(), {}});
-    runner.set_torrent(id, {});
     wait_for([&] { return engine.status(id).state == State::finished; });
     CHECK(runner.tick(monday_noon).empty());
 
     const SeedingLimits now{.time = 0min};
     runner.set_rules({.seeding = now});
     CHECK(runner.tick(monday_noon) == Ids{id});
-    CHECK(engine.status(id).paused);
+    CHECK(engine.status(id).state == State::paused);
     CHECK(runner.torrent(id).stopped_by == now);
 
     // A person can keep seeding after the limit, also after a restart.
     engine.resume(id);
-    wait_for([&] { return !engine.status(id).paused; });
+    wait_for([&] { return engine.status(id).state == State::finished; });
     CHECK(runner.tick(monday_noon).empty());
     RuleRunner after_restart(engine);
     after_restart.set_rules(runner.rules());
@@ -151,7 +150,7 @@ TEST_CASE("a torrent stops at its seeding limit, once") {
     CHECK(runner.tick(monday_noon) == Ids{id});
 
     runner.forget(id);
-    CHECK(runner.tick(monday_noon).empty());
+    CHECK(runner.torrent(id) == torrent::TorrentRules{});
 }
 
 TEST_CASE("rules that cannot be used change nothing") {

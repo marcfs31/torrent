@@ -80,10 +80,11 @@ const ScheduleEntry* find_entry(const std::vector<ScheduleEntry>& schedule, Loca
 }
 
 bool reached(const SeedingLimits& limits, const Status& status) {
-    if (status.state != State::finished) {
+    // A seed that waits for its turn can have reached the limit as well.
+    if (!status.finished || (status.state != State::finished && status.state != State::queued)) {
         return false;
     }
-    if (limits.time && status.seeding_time >= *limits.time) {
+    if (limits.time && std::chrono::seconds(status.seeding_seconds) >= *limits.time) {
         return true;
     }
     return limits.ratio && status.done_bytes > 0 &&
@@ -98,13 +99,25 @@ void RuleRunner::set_rules(Rules rules) {
     rules_ = std::move(rules);
 }
 
-void RuleRunner::set_torrent(Engine::Id id, TorrentRules rules) {
+void RuleRunner::set_torrent(const Engine::Id& id, const TorrentRules& rules) {
     if (rules.seeding) {
         if (const std::string problem = problem_with(*rules.seeding); !problem.empty()) {
             throw EngineError(problem);
         }
     }
     torrents_[id] = rules;
+}
+
+TorrentRules RuleRunner::torrent(const Engine::Id& id) const {
+    const auto found = torrents_.find(id);
+    return found == torrents_.end() ? TorrentRules{} : found->second;
+}
+
+bool RuleRunner::has_seeding_limits() const {
+    return rules_.seeding != SeedingLimits{} ||
+           std::any_of(torrents_.begin(), torrents_.end(), [](const auto& torrent) {
+               return torrent.second.seeding && *torrent.second.seeding != SeedingLimits{};
+           });
 }
 
 std::vector<Engine::Id> RuleRunner::tick(LocalTime now) {
@@ -126,15 +139,16 @@ std::vector<Engine::Id> RuleRunner::tick(LocalTime now) {
     }
 
     std::vector<Engine::Id> stopped;
-    for (auto& [id, torrent] : torrents_) {
-        const SeedingLimits& limits = torrent.seeding ? *torrent.seeding : rules_.seeding;
-        if ((!limits.ratio && !limits.time) || torrent.stopped_by == limits) {
-            continue;
-        }
-        const Status status = engine_.status(id);
-        if (!status.paused && reached(limits, status)) {
+    if (!has_seeding_limits()) {
+        return stopped; // saves asking for the status of every torrent
+    }
+    for (const auto& [id, status] : engine_.statuses()) {
+        TorrentRules torrent = this->torrent(id);
+        const SeedingLimits limits = torrent.seeding.value_or(rules_.seeding);
+        if (torrent.stopped_by != limits && reached(limits, status)) {
             engine_.pause(id);
             torrent.stopped_by = limits;
+            torrents_[id] = torrent;
             stopped.push_back(id);
         }
     }

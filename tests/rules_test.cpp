@@ -35,9 +35,10 @@ ScheduleEntry entry_on(int day, int start, int end) {
 Status seeding(std::int64_t size, std::int64_t uploaded, std::chrono::seconds time) {
     Status status;
     status.state = State::finished;
+    status.finished = true;
     status.done_bytes = size;
     status.uploaded_bytes = uploaded;
-    status.seeding_time = time;
+    status.seeding_seconds = time.count();
     return status;
 }
 
@@ -100,7 +101,16 @@ TEST_CASE("seeding stops at the first limit it reaches") {
 
 TEST_CASE("seeding limits do not apply before the download is finished") {
     Status status = seeding(1000, 5000, 100min);
-    status.state = GENERATE(State::downloading, State::checking, State::failed);
+    status.state = GENERATE(State::downloading, State::queued);
+    status.finished = false;
+    CHECK_FALSE(reached({1.0, 1min}, status));
+}
+
+TEST_CASE("seeding limits apply to seeds that run or wait for their turn") {
+    Status status = seeding(1000, 5000, 100min);
+    status.state = State::queued;
+    CHECK(reached({1.0, 1min}, status));
+    status.state = GENERATE(State::paused, State::checking, State::failed);
     CHECK_FALSE(reached({1.0, 1min}, status));
 }
 

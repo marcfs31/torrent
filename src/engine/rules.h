@@ -68,7 +68,7 @@ const ScheduleEntry* find_entry(const std::vector<ScheduleEntry>& schedule, Loca
 
 bool reached(const SeedingLimits& limits, const Status& status);
 
-// Applies the rules to an engine. Call tick() about once a second.
+// Applies the rules to an engine. Call tick() every few seconds.
 class RuleRunner {
 public:
     // The engine has to outlive this.
@@ -79,11 +79,11 @@ public:
     void set_rules(Rules rules);
     [[nodiscard]] const Rules& rules() const { return rules_; }
 
-    // Seeding limits apply only to torrents that were passed here. Throws EngineError.
-    void set_torrent(Engine::Id id, TorrentRules rules);
-    [[nodiscard]] const TorrentRules& torrent(Engine::Id id) const { return torrents_.at(id); }
-    // Call this before removing a torrent from the engine.
-    void forget(Engine::Id id) { torrents_.erase(id); }
+    // Torrents that were not passed here have no rules of their own. Throws EngineError.
+    void set_torrent(const Engine::Id& id, const TorrentRules& rules);
+    [[nodiscard]] TorrentRules torrent(const Engine::Id& id) const;
+    // Call this when a torrent is removed from the engine.
+    void forget(const Engine::Id& id) { torrents_.erase(id); }
 
     // Returns the torrents that reached their seeding limit and were paused. Save their
     // torrent() rules, because stopped_by changed.
@@ -94,6 +94,8 @@ public:
     [[nodiscard]] bool paused_by_schedule() const { return paused_.value_or(false); }
 
 private:
+    [[nodiscard]] bool has_seeding_limits() const;
+
     Engine& engine_;
     Rules rules_;
     std::map<Engine::Id, TorrentRules> torrents_;
