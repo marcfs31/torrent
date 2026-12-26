@@ -20,6 +20,14 @@ add_dependencies(service_tests torrent_cli torrent_service)
 catch_discover_tests(service_tests PROPERTIES TIMEOUT 120)
 
 if(TORRENT_BUILD_GUI)
+    add_executable(gui_tests gui_test.cpp window_download_test.cpp seeder.cpp seeder.h)
+    target_link_libraries(gui_tests PRIVATE torrent_gui torrent_service_core
+                          LibtorrentRasterbar::torrent-rasterbar Catch2::Catch2)
+    target_compile_definitions(gui_tests PRIVATE
+        TORRENT_SERVICE_PROGRAM="$<TARGET_FILE:torrent_service>")
+    add_dependencies(gui_tests torrent_service)
+    catch_discover_tests(gui_tests PROPERTIES TIMEOUT 120)
+
     add_test(NAME "desktop app opens its window" COMMAND torrent_desktop --smoke-test)
     set_tests_properties("desktop app opens its window" PROPERTIES TIMEOUT 60)
     if(UNIX AND NOT APPLE)

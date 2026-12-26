@@ -3,8 +3,9 @@
 A torrent download manager for macOS, Windows and Linux, with a desktop app and a command line.
 It is written in C++ with Qt and libtorrent.
 
-This is an early version. The command line can manage downloads, and the desktop app is still an
-empty window. "Torrent" is a placeholder name.
+This is an early version. The desktop app and the command line manage the same downloads. Run
+`torrent-desktop --demo` to try the desktop app with made-up torrents. "Torrent" is a placeholder
+name.
 
 ## Use the command line
 
