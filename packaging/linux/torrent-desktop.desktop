@@ -1,8 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Torrent
+Name=Fors Torrent
 Comment=Download torrents
-Exec=/opt/torrent/bin/torrent-desktop
-Icon=folder-download
+Exec=/opt/torrent/bin/torrent-desktop %U
+Icon=/opt/torrent/share/icons/hicolor/scalable/apps/torrent-desktop.svg
 Terminal=false
 Categories=Network;FileTransfer;P2P;Qt;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;

@@ -2,4 +2,7 @@
 set -e
 if [ "$1" = remove ]; then
     rm -f /usr/bin/torrent /usr/bin/torrent-desktop /usr/share/applications/torrent-desktop.desktop
+    if command -v update-desktop-database > /dev/null; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
 fi

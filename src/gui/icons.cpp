@@ -86,10 +86,74 @@ private:
     Icon kind_;
 };
 
+// The Fors logo, centered on the 24 by 24 grid. It comes from fors-torrent.svg in packaging/icons.
+void draw_logo(QPainter& painter, double height, const QColor& letter, const QColor& accent) {
+    const QPolygonF letter_shape({{0, 0},
+                                  {74, 0},
+                                  {74, 24},
+                                  {24, 24},
+                                  {24, 48},
+                                  {80, 48},
+                                  {72, 72},
+                                  {24, 72},
+                                  {24, 108},
+                                  {0, 124}});
+    const QPolygonF accent_shape({{82, 0}, {104, 0}, {96, 24}, {82, 24}});
+    constexpr double slant = 0.2126; // 12 degrees
+    painter.save();
+    painter.translate(12, 12);
+    painter.scale(height / 124, height / 124);
+    painter.shear(-slant, 0);
+    painter.translate(-52, -62);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(letter);
+    painter.drawPolygon(letter_shape);
+    painter.setBrush(accent);
+    painter.drawPolygon(accent_shape);
+    painter.restore();
+}
+
+// Has fixed sizes, because system trays ask which ones there are.
+template <class Draw> QIcon drawn_icon(Draw draw) {
+    QIcon icon;
+    for (const int size : {16, 22, 24, 32, 44, 48, 64, 128, 256}) {
+        QPixmap pixmap(size, size);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.scale(size / 24.0, size / 24.0);
+        draw(painter, size);
+        painter.end();
+        icon.addPixmap(pixmap);
+    }
+    return icon;
+}
+
 } // namespace
 
 QIcon icon(Icon kind) {
     return QIcon(new ShapeEngine(kind));
+}
+
+QIcon app_icon() {
+    return drawn_icon([](QPainter& painter, int size) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0x10, 0x13, 0x1c));
+        painter.drawRoundedRect(QRectF(0, 0, 24, 24), 5.25, 5.25);
+        // Larger in small icons, where it would be hard to make out.
+        draw_logo(painter, size <= 32 ? 15.8 : 11.5, Qt::white, QColor(0x2d, 0x5b, 0xff));
+    });
+}
+
+QIcon tray_icon() {
+#ifdef Q_OS_MACOS
+    QIcon shape =
+        drawn_icon([](QPainter& painter, int) { draw_logo(painter, 18, Qt::black, Qt::black); });
+    shape.setIsMask(true);
+    return shape;
+#else
+    return app_icon();
+#endif
 }
 
 } // namespace torrent::gui

@@ -181,7 +181,7 @@ lt::settings_pack make_settings(const EngineOptions& options) {
 
 lt::session_params make_params(const EngineOptions& options) {
     lt::settings_pack settings = make_settings(options);
-    settings.set_str(lt::settings_pack::user_agent, "Torrent/" TORRENT_APP_VERSION);
+    settings.set_str(lt::settings_pack::user_agent, "ForsTorrent/" TORRENT_APP_VERSION);
     settings.set_str(lt::settings_pack::peer_fingerprint, lt::generate_fingerprint("TQ", 0, 2));
     settings.set_int(lt::settings_pack::alert_mask, lt::alert_category::error |
                                                         lt::alert_category::storage |

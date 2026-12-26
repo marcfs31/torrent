@@ -66,7 +66,8 @@ its notifications, and the downloads continue in the background.
 
 Once a day the app asks GitHub whether a new version is out. If there is one, a bar at the top of
 the window has a button that opens the download page. Dismiss hides the bar until the version after
-that. Help > "Check for updates…" asks right away.
+that. "Check for updates…" asks right away. It is in the Help menu, or in the Fors Torrent menu on
+macOS.
 
 The app never downloads or installs a version by itself. GitHub sees your IP address and the
 version that you have, and you can turn the daily check off in the settings.

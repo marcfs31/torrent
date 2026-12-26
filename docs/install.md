@@ -31,7 +31,7 @@ To use the `torrent` command in a terminal, link it once:
 
 ```sh
 sudo mkdir -p /usr/local/bin
-sudo ln -s "/Applications/Fors Torrent.app/Contents/Helpers/torrent" /usr/local/bin/torrent
+sudo ln -sf "/Applications/Fors Torrent.app/Contents/Helpers/torrent" /usr/local/bin/torrent
 ```
 
 ## Windows
@@ -44,9 +44,6 @@ If Smart App Control is on, Windows 11 blocks unsigned apps and has [no exceptio
 app](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003).
 Turning it off lowers the protection of the whole computer, so waiting for a signed version is the
 safer choice.
-
-If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, run `vc_redist.x64.exe` in
-`C:\Program Files\Fors Torrent\bin`. It is Microsoft's own installer for those files.
 
 The installer does not add the `torrent` command to your path. To use it in the PowerShell window
 that is open:

@@ -2,6 +2,43 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.8.0] - 2026-12-26
+
+### Changed
+
+- The app is now called Fors Torrent and has the Fors logo. Your torrents and settings stay, and so
+  do the names of the `torrent` and `torrent-desktop` commands.
+- On macOS the app is now Fors Torrent.app. Quit and delete the old Torrent.app, and if you made a
+  link to the `torrent` command, make it again as the README shows.
+- On Windows the app now installs to a folder called Fors Torrent. The installer removes the older
+  version.
+
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- A notice at the top of the window when a new version is out, with a link to its download page. The
+  app asks GitHub once a day. You can turn this off in the settings, or ask right away with "Check
+  for updates" in the Help menu. Nothing is installed without you.
+
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- An icon in the system tray, or in the menu bar on macOS, with the current speed.
+- A notification when a download finishes or fails.
+- The app opens magnet links and .torrent files from the browser and the file manager, and
+  `torrent-desktop` takes them as arguments. Starting the app a second time shows the window that
+  is already open.
+- A setting to start at login, without the window.
+
+### Changed
+
+- Closing the window keeps the app in the tray. There is a setting to turn this off, and the
+  downloads go on either way.
+- Quit now also stops the downloads and the background service. Before, it only closed the window.
+- The Windows installer stops the app before it updates or removes it.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

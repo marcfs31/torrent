@@ -1,3 +1,5 @@
+<img src="packaging/icons/fors-torrent.svg" width="96" alt="">
+
 # Fors Torrent
 
 A torrent download manager for macOS, Windows and Linux, with a desktop app and a command line that

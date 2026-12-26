@@ -6,9 +6,11 @@
 #include "gui/format.h"
 #include "gui/icons.h"
 #include "gui/limits_dialog.h"
+#include "gui/preferences.h"
 #include "gui/progress_delegate.h"
 #include "gui/settings_dialog.h"
 #include "gui/theme.h"
+#include "gui/update_check.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -17,6 +19,7 @@
 #include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -87,12 +90,13 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
       empty_text_(new QLabel), empty_add_(new QPushButton(tr("Add torrent…"))),
       retry_(new QPushButton(tr("Try again"))), details_(new DetailsPanel),
       sides_(new QSplitter(Qt::Horizontal)), stack_(new QSplitter(Qt::Vertical)),
-      totals_(new QLabel), rules_(new QLabel) {
-    setWindowTitle(tr("Torrent"));
+      totals_(new QLabel), update_bar_(new QFrame), update_text_(new QLabel), rules_(new QLabel) {
+    setWindowTitle(tr("Fors Torrent"));
     setAcceptDrops(true);
     resize(1280, 720);
     create_actions();
     create_list();
+    create_update_bar();
 
     filters_->setObjectName("filters");
     filters_->setFrameShape(QFrame::NoFrame);
@@ -116,11 +120,7 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
     empty_text_->setAlignment(Qt::AlignCenter);
     empty_text_->setTextFormat(Qt::PlainText);
     connect(empty_add_, &QPushButton::clicked, add_, &QAction::trigger);
-    connect(retry_, &QPushButton::clicked, this, [this] {
-        problem_.clear();
-        update_page();
-        backend_.start();
-    });
+    connect(retry_, &QPushButton::clicked, this, &MainWindow::retry);
     empty_layout->addStretch();
     empty_layout->addWidget(empty_title_);
     empty_layout->addWidget(empty_text_);
@@ -141,7 +141,13 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
     sides_->setStretchFactor(1, 1);
     sides_->setChildrenCollapsible(false);
     sides_->setSizes({160, 1120});
-    setCentralWidget(sides_);
+    auto* const center = new QWidget;
+    auto* const center_layout = new QVBoxLayout(center);
+    center_layout->setContentsMargins(0, 0, 0, 0);
+    center_layout->setSpacing(0);
+    center_layout->addWidget(update_bar_);
+    center_layout->addWidget(sides_, 1);
+    setCentralWidget(center);
     rules_->setObjectName("rulesStatus");
     rules_->setTextFormat(Qt::PlainText);
     // Ignores the length of the text, so that a long one does not widen the window.
@@ -160,14 +166,9 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
         problem_ = problem;
         update_page();
         update_actions();
+        open_next_source();
     });
-    connect(&backend_, &Backend::failed, this, [this](const QString& message) {
-        auto* const box = new QMessageBox(QMessageBox::Warning, tr("Torrent"),
-                                          display_text(message), QMessageBox::Ok, this);
-        box->setTextFormat(Qt::PlainText);
-        box->setAttribute(Qt::WA_DeleteOnClose);
-        box->open();
-    });
+    connect(&backend_, &Backend::failed, this, &MainWindow::show_problem);
     show_torrents({});
     show_rules_status(backend_.rules_status());
     update_actions();
@@ -216,7 +217,8 @@ void MainWindow::create_actions() {
     file->addSeparator();
     file->addAction(settings_);
     file->addSeparator();
-    QAction* const quit = file->addAction(tr("&Quit"), this, &QWidget::close);
+    QAction* const quit = file->addAction(tr("&Quit"));
+    connect(quit, &QAction::triggered, qApp, &QCoreApplication::quit);
     quit->setShortcut(QKeySequence::Quit);
     quit->setMenuRole(QAction::QuitRole);
 
@@ -225,10 +227,11 @@ void MainWindow::create_actions() {
     torrent->addSeparator();
     torrent->addAction(remove_);
 
-    QMenu* const help = menuBar()->addMenu(tr("&Help"));
-    QAction* const about = help->addAction(tr("&About Torrent"), this, &MainWindow::show_about);
+    help_ = menuBar()->addMenu(tr("&Help"));
+    QAction* const about =
+        help_->addAction(tr("&About Fors Torrent"), this, &MainWindow::show_about);
     about->setMenuRole(QAction::AboutRole);
-    QAction* const about_qt = help->addAction(tr("About &Qt"));
+    QAction* const about_qt = help_->addAction(tr("About &Qt"));
     about_qt->setMenuRole(QAction::AboutQtRole);
     connect(about_qt, &QAction::triggered, this, [this] { QMessageBox::aboutQt(this); });
 
@@ -304,6 +307,59 @@ void MainWindow::create_list() {
             &MainWindow::selection_changed);
 }
 
+void MainWindow::create_update_bar() {
+    update_bar_->setObjectName("updateBar");
+    update_bar_->setAutoFillBackground(true);
+    update_bar_->setBackgroundRole(QPalette::AlternateBase);
+    update_text_->setTextFormat(Qt::PlainText);
+    auto* const download = new QPushButton(tr("Open download page"));
+    auto* const dismiss = new QPushButton(tr("Dismiss"));
+    dismiss->setObjectName("dismissUpdate");
+    auto* const layout = new QHBoxLayout(update_bar_);
+    layout->setContentsMargins(12, 6, 12, 6);
+    layout->addWidget(update_text_, 1);
+    layout->addWidget(download);
+    layout->addWidget(dismiss);
+    connect(download, &QPushButton::clicked, this,
+            [] { QDesktopServices::openUrl(download_page()); });
+    connect(dismiss, &QPushButton::clicked, this, [this] {
+        UpdateCheck::dismiss(new_version_);
+        update_bar_->hide();
+    });
+    update_bar_->hide();
+}
+
+void MainWindow::show_updates(UpdateCheck& updates) {
+    const auto tell = [this](QMessageBox::Icon kind, const QString& text) {
+        auto* const box = new QMessageBox(kind, tr("Updates"), text, QMessageBox::Ok, this);
+        box->setObjectName("updateBox");
+        box->setTextFormat(Qt::PlainText);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+    };
+    auto* const check = new QAction(tr("Check for &updates…"), this);
+    check->setObjectName("checkForUpdates");
+    check->setMenuRole(QAction::ApplicationSpecificRole);
+    help_->insertAction(help_->actions().value(0), check);
+    connect(check, &QAction::triggered, &updates, &UpdateCheck::check_now);
+    connect(&updates, &UpdateCheck::found, this, &MainWindow::show_new_version);
+    connect(&updates, &UpdateCheck::up_to_date, this, [this, tell] {
+        update_bar_->hide();
+        tell(QMessageBox::Information,
+             tr("There is no newer version. You have %1.").arg(TORRENT_APP_VERSION));
+    });
+    connect(&updates, &UpdateCheck::failed, this, [tell](const QString& reason) {
+        tell(QMessageBox::Warning, tr("Could not check for updates.\n%1").arg(reason));
+    });
+}
+
+void MainWindow::show_new_version(const QVersionNumber& version) {
+    new_version_ = version;
+    update_text_->setText(
+        tr("Version %1 is out. You have %2.").arg(version.toString(), TORRENT_APP_VERSION));
+    update_bar_->show();
+}
+
 void MainWindow::restore_layout() {
     const QSettings settings;
     restoreGeometry(settings.value("window/geometry").toByteArray());
@@ -319,6 +375,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     settings.setValue("window/stack", stack_->saveState());
     settings.setValue("window/columns", list_->header()->saveState());
     QMainWindow::closeEvent(event);
+    emit closed();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -330,7 +387,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
 void MainWindow::dropEvent(QDropEvent* event) {
     event->acceptProposedAction();
     for (const QString& source : sources_in(*event->mimeData())) {
-        open_add_dialog(source);
+        open_source(source);
     }
 }
 
@@ -420,6 +477,9 @@ void MainWindow::update_actions() {
 }
 
 void MainWindow::add_from_clipboard() {
+    if (adding_) { // the tray menu still works while a dialog is open
+        return;
+    }
     const QString text = QGuiApplication::clipboard()->text().trimmed();
     open_add_dialog(is_magnet(text) ? text : QString());
 }
@@ -428,7 +488,51 @@ void MainWindow::open_add_dialog(const QString& source) {
     auto* const dialog = new AddDialog(backend_, source, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, this, [this, dialog] { backend_.add(dialog->request()); });
+    // Queued, so that the next one opens after this one is gone.
+    connect(
+        dialog, &QDialog::finished, this,
+        [this] {
+            adding_.clear();
+            open_next_source();
+        },
+        Qt::QueuedConnection);
+    adding_ = dialog;
     dialog->open();
+}
+
+void MainWindow::open_source(const QString& source) {
+    sources_ << source;
+    if (!backend_.is_connected() && !problem_.isEmpty()) {
+        retry();
+    }
+    open_next_source();
+}
+
+void MainWindow::open_next_source() {
+    if (backend_.is_connected() && !adding_ && !sources_.isEmpty()) {
+        open_add_dialog(sources_.takeFirst());
+    }
+}
+
+void MainWindow::show_problem(const QString& message) {
+    auto* const box = new QMessageBox(QMessageBox::Warning, tr("Fors Torrent"),
+                                      display_text(message), QMessageBox::Ok, this);
+    box->setTextFormat(Qt::PlainText);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+}
+
+void MainWindow::retry() {
+    problem_.clear();
+    update_page();
+    backend_.start();
+}
+
+void MainWindow::bring_to_front() {
+    setWindowState(windowState() & ~Qt::WindowMinimized);
+    show();
+    raise();
+    activateWindow();
 }
 
 void MainWindow::remove_selected() {
@@ -504,24 +608,24 @@ void MainWindow::open_folder() {
 }
 
 void MainWindow::edit_settings() {
-    auto* const dialog = new SettingsDialog(backend_.settings(), saved_theme(), this);
+    auto* const dialog = new SettingsDialog(backend_.settings(), load_preferences(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, this, [this, dialog] {
         if (dialog->settings() != backend_.settings()) {
             backend_.save_settings(dialog->settings());
         }
-        if (dialog->theme() != saved_theme()) {
-            save_theme(dialog->theme());
-            apply_theme(dialog->theme());
+        if (!save_preferences(dialog->preferences())) {
+            show_problem(tr("Could not change whether Fors Torrent starts at login."));
         }
+        apply_theme(dialog->preferences().theme);
     });
     dialog->open();
 }
 
 void MainWindow::show_about() {
     QMessageBox::about(
-        this, tr("About Torrent"),
-        tr("<h3>Torrent %1</h3>"
+        this, tr("About Fors Torrent"),
+        tr("<h3>Fors Torrent %1</h3>"
            "<p>Copyright © 2026 Marc Fors. All rights reserved.</p>"
            "<p>Uses the Qt %2 libraries under the GNU LGPL version 3, and libtorrent %3.</p>"
            "<p>The licenses folder installed with the app has the full license texts.</p>")
