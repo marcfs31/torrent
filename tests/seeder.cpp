@@ -61,10 +61,14 @@ std::string sample_data(std::size_t size) {
     return data;
 }
 
-std::string local_address() {
+int free_port() {
     std::random_device random;
     std::uniform_int_distribution<int> port(20'000, 30'000); // below the ports systems hand out
-    return "127.0.0.1:" + std::to_string(port(random));
+    return port(random);
+}
+
+std::string local_address() {
+    return "127.0.0.1:" + std::to_string(free_port());
 }
 
 namespace {
