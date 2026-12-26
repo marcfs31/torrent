@@ -113,10 +113,6 @@ jobs:
       - name: Build
         run: cmake --build build
 
-      - name: Probe port 0
-        if: runner.os == 'Windows'
-        run: build/tests/engine_tests.exe "[probe]" || build/engine_tests.exe "[probe]" || true
-
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4
 

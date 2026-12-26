@@ -27,9 +27,9 @@ std::string utf8(const std::filesystem::path& path);
 // Repeatable bytes that do not compress or repeat between pieces.
 std::string sample_data(std::size_t size);
 
-// Where a test session listens: this computer only, on a random port. Port 0 does not work on
-// Windows. The system then picks a TCP port, and libtorrent needs the same UDP port, which
-// Windows often has reserved.
+// Where a test session listens: this computer only, on a random port. Port 0 fails now and then
+// on Windows: libtorrent needs the TCP port the system picks for UDP too, and Windows can have
+// blocks of UDP ports reserved in that range.
 std::string local_address();
 
 // Path inside the torrent, and content.
