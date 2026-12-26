@@ -35,7 +35,7 @@ This project follows [Semantic Versioning](https://semver.org).
 
 - On macOS the `torrent` command is now inside Torrent.app, next to the Qt libraries it needs.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-26
 
 ### Added
 
