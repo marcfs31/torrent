@@ -58,8 +58,8 @@ public:
     RequestId subscribe();
 
     RequestId list(QObject* context, Reply<QList<api::Torrent>> reply);
-    // Looks inside a magnet link or .torrent file without adding it. A magnet link takes as long
-    // as it takes to find peers, so offer the user a way to cancel() it.
+    // Looks inside a magnet link, web link or .torrent file without adding it. A magnet link takes
+    // as long as it takes to find peers, so offer the user a way to cancel() it.
     RequestId preview(const QString& source, const QStringList& peers, QObject* context,
                       Reply<api::Preview> reply);
     RequestId add(const api::AddRequest& request, QObject* context, Reply<api::Torrent> reply);

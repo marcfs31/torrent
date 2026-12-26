@@ -29,6 +29,13 @@ if(WIN32)
         message(FATAL_ERROR "The C++ runtime to put in the installer was not found.")
     endif()
 endif()
+if(UNIX AND NOT APPLE)
+    # For the other systems, "torrent completion" prints them.
+    install(FILES packaging/completions/torrent.bash
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/bash-completion/completions RENAME torrent)
+    install(FILES packaging/completions/_torrent DESTINATION ${CMAKE_INSTALL_DATADIR}/zsh/site-functions)
+    install(FILES packaging/completions/torrent.fish DESTINATION ${CMAKE_INSTALL_DATADIR}/fish/vendor_completions.d)
+endif()
 if(VCPKG_INSTALLED_DIR)
     # Each library that vcpkg built comes with its own license text.
     install(DIRECTORY ${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/

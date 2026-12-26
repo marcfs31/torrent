@@ -15,7 +15,7 @@ namespace torrent::gui {
 
 class FileTree;
 
-// Asks for a magnet link or .torrent file, where to save it and which files to download.
+// Asks for a magnet link, web link or .torrent file, where to save it and which files to download.
 class AddDialog : public QDialog {
     Q_OBJECT
 

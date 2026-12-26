@@ -1,6 +1,7 @@
 #include "gui/sample_backend.h"
 
 #include "gui/format.h"
+#include "web/web_link.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -101,8 +102,8 @@ void SampleBackend::save_settings(const Settings& settings) {
 int SampleBackend::preview(const QString& source) {
     const int request = next_preview_++;
     previews_.insert(request, source);
-    // A magnet link has to ask other peers first, so it takes longer.
-    QTimer::singleShot(is_magnet(source) ? 1500 : 0, this, [this, request] {
+    // Links have to ask others first, so they take longer.
+    QTimer::singleShot(is_magnet(source) || is_web_link(source) ? 1500 : 0, this, [this, request] {
         if (previews_.contains(request)) {
             answer_preview(request, previews_.take(request));
         }
@@ -111,13 +112,15 @@ int SampleBackend::preview(const QString& source) {
 }
 
 void SampleBackend::answer_preview(int request, const QString& source) {
-    if (is_magnet(source) || source.endsWith(".torrent", Qt::CaseInsensitive)) {
+    if (is_magnet(source) || is_web_link(source) ||
+        source.endsWith(".torrent", Qt::CaseInsensitive)) {
         Preview preview;
         preview.name = "Open Movies";
         preview.files = sample_files();
         emit previewed(request, preview);
     } else {
-        emit preview_failed(request, tr("This is not a magnet link or a .torrent file."));
+        emit preview_failed(request,
+                            tr("This is not a magnet link, a web link or a .torrent file."));
     }
 }
 
@@ -126,7 +129,9 @@ void SampleBackend::cancel_preview(int request) {
 }
 
 void SampleBackend::add(const AddRequest& request) {
-    QString name = QFileInfo(request.source).completeBaseName();
+    QString name =
+        QFileInfo(is_web_link(request.source) ? QUrl(request.source).path() : request.source)
+            .completeBaseName();
     if (is_magnet(request.source)) {
         name = QUrlQuery(QUrl(request.source)).queryItemValue("dn", QUrl::FullyDecoded);
     }

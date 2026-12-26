@@ -46,9 +46,10 @@ folder. It lands in `packages` there.
 - `src/service`: the background service, `torrent-service`
 - `src/protocol`: the messages between the service and its clients
 - `src/client`: the connection to the service that the clients share
+- `src/web`: downloads the `.torrent` file behind a web link
 - `src/cli`: the `torrent` command
 - `src/gui`: the desktop app
-- `packaging`: installers and license texts
+- `packaging`: installers, license texts and shell completions
 - `docs`: the guides, and [the messages](docs/protocol.md) between the service and its clients
 
 ## License

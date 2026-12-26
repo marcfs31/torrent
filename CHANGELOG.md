@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.9.0] - 2026-12-26
+
+### Added
+
+- Web links to `.torrent` files, in the Add window and in `torrent add`, `inspect` and `get`. You
+  can also drop them on the window, and a copied link that ends in `.torrent` is filled in for you.
+- Completion with the Tab key for the `torrent` command, in bash, zsh, fish and PowerShell. It knows
+  the commands, their options and the ids of your torrents. The Linux package sets it up, and
+  `torrent completion` prints the script for other systems.
+
 ## [0.8.1] - 2026-12-26
 
 ### Fixed

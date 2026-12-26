@@ -1,0 +1,11 @@
+#pragma once
+
+// Made from the files in packaging/completions.
+namespace torrent::cli {
+
+constexpr auto bash_script = R"script(@bash_script@)script";
+constexpr auto zsh_script = R"script(@zsh_script@)script";
+constexpr auto fish_script = R"script(@fish_script@)script";
+constexpr auto powershell_script = R"script(@powershell_script@)script";
+
+} // namespace torrent::cli

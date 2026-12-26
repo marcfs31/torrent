@@ -5,6 +5,7 @@
 #include "cli/terminal.h"
 #include "engine/text.h"
 #include "protocol/json.h"
+#include "web/web_link.h"
 
 #include <CLI/CLI.hpp>
 
@@ -125,10 +126,8 @@ QList<Torrent> choose(Connection& connection, const Choice& choice) {
 // The service runs in another folder, so it needs full paths.
 QString full_source(const std::string& source) {
     QString text = QString::fromStdString(source);
-    for (const char* const link : {"magnet:", "http://", "https://"}) {
-        if (text.startsWith(QLatin1String(link), Qt::CaseInsensitive)) {
-            return text;
-        }
+    if (text.startsWith("magnet:", Qt::CaseInsensitive) || is_web_link(text)) {
+        return text;
     }
     return QDir::cleanPath(QDir::current().absoluteFilePath(QDir::fromNativeSeparators(text)));
 }
@@ -548,7 +547,8 @@ void add_manage_commands(CLI::App& app, std::function<int()>& action) {
     {
         CLI::App* const to = command("add", "Add torrents and download them in the background");
         const auto arguments = std::make_shared<AddArguments>();
-        to->add_option("source", arguments->sources, "Magnet links or .torrent files")->required();
+        to->add_option("source", arguments->sources, "Magnet links, web links or .torrent files")
+            ->required();
         to->add_option("-o,--output", arguments->folder,
                        "Folder to save to, instead of the one in the settings");
         to->add_option("--files", arguments->files,
@@ -562,7 +562,7 @@ void add_manage_commands(CLI::App& app, std::function<int()>& action) {
         const auto source = std::make_shared<std::string>();
         const auto peers = std::make_shared<std::vector<std::string>>();
         const auto json = std::make_shared<bool>();
-        to->add_option("source", *source, "Magnet link or .torrent file")->required();
+        to->add_option("source", *source, "Magnet link, web link or .torrent file")->required();
         peer_option(to, *peers);
         json_flag(to, *json);
         to->callback([&action, source, peers, json] {

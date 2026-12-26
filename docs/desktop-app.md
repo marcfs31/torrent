@@ -9,9 +9,9 @@ nothing. On macOS the command is `"/Applications/Fors Torrent.app/Contents/MacOS
 
 Do any of these:
 
-- Click Add, then paste a magnet link or choose a `.torrent` file. A magnet link that you copied is
-  filled in for you.
-- Drop a `.torrent` file or a magnet link on the window.
+- Click Add, then paste a magnet link or a web link, or choose a `.torrent` file. A magnet link that
+  you copied is filled in for you, and so is a web link that ends in `.torrent`.
+- Drop a `.torrent` file or a link on the window.
 - Open a magnet link in your browser, or a `.torrent` file in your file manager. If another app
   opens them, choose Fors Torrent in the settings of your system or browser.
 
@@ -19,7 +19,8 @@ You then choose the folder and the files. For a magnet link, the list of files c
 people who have the torrent, which can take a few minutes. You can click Add before that to
 download everything. Clear "Start right away" to add the torrent paused.
 
-Links to a `.torrent` file on a website do not work yet. Download the file first.
+A web link has to lead to the `.torrent` file itself, not to a page about it. If the website wants you
+to sign in, download the file in your browser and open that.
 
 ## Manage your torrents
 
