@@ -16,7 +16,7 @@ using torrent::Status;
 
 namespace {
 
-const torrent::EngineOptions local{.listen = "127.0.0.1:0", .discovery = false};
+const torrent::EngineOptions local{.listen = local_address(), .discovery = false};
 
 Status wait(const Engine& engine, const Engine::Id& id, State wanted = State::finished) {
     const auto deadline = std::chrono::steady_clock::now() + 60s;
@@ -27,7 +27,8 @@ Status wait(const Engine& engine, const Engine::Id& id, State wanted = State::fi
         }
         if (std::chrono::steady_clock::now() > deadline) {
             FAIL("Timed out in state " << static_cast<int>(status.state) << " at "
-                                       << status.progress);
+                                       << status.progress << " with " << status.peers
+                                       << " peers, listening on port " << engine.listen_port());
         }
         std::this_thread::sleep_for(20ms);
     }
@@ -61,7 +62,7 @@ TEST_CASE("downloads from another peer") {
         CHECK(status.done_bytes == status.total_bytes);
         CHECK(engine.flush(id, 30s));
     }
-    CHECK(read_file(folder.path() / "sample" / "large.bin") == large);
+    CHECK((read_file(folder.path() / "sample" / "large.bin") == large));
     CHECK(read_file(folder.path() / "sample" / "folder" / u8"ünïcode.txt") == "hello");
 }
 
@@ -89,7 +90,7 @@ TEST_CASE("a recheck finds damaged files and the next run repairs them") {
         REQUIRE(wait(engine, id).state == State::finished);
         REQUIRE(engine.flush(id, 30s));
     }
-    CHECK(read_file(file) == content);
+    CHECK((read_file(file) == content)); // extra parentheses keep binary data out of the report
 }
 
 TEST_CASE("continues from files that are already there") {
