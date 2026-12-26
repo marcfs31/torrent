@@ -70,8 +70,10 @@ Torrent make_torrent(const QString& id, State state = State::downloading) {
 
 QAction* action(const MainWindow& window, const QString& text) {
     const auto actions = window.findChildren<QAction*>();
-    const auto found = std::find_if(actions.begin(), actions.end(),
-                                    [&](const QAction* a) { return a->iconText() == text; });
+    // Not iconText() alone: whether it keeps a "…" at the end depends on the Qt version.
+    const auto found = std::find_if(actions.begin(), actions.end(), [&](const QAction* a) {
+        return a->iconText().remove("…") == text;
+    });
     REQUIRE(found != actions.end());
     return *found;
 }
@@ -405,7 +407,7 @@ TEST_CASE("window moves a download in the queue") {
 TEST_CASE("window changes the limits of one torrent") {
     Fixture f;
     f.select("Open Movies");
-    action(f.window, "Limits…")->trigger();
+    action(f.window, "Limits")->trigger();
     auto* const dialog = f.window.findChild<LimitsDialog*>();
     REQUIRE(dialog != nullptr);
     CHECK(dialog->limits() == TorrentLimits{});
