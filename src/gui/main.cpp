@@ -18,12 +18,16 @@ using namespace torrent::gui;
 
 int main(int argc, char** argv) {
     const QApplication app(argc, argv);
+    // Changing this one or the organization would lose the saved preferences.
     QApplication::setApplicationName("Torrent");
+    QApplication::setApplicationDisplayName("Fors Torrent");
     QApplication::setOrganizationName("Torrent");
     QApplication::setOrganizationDomain("marcfs31.github.io");
     QApplication::setApplicationVersion(TORRENT_APP_VERSION);
     QApplication::setDesktopFileName("torrent-desktop");
+#ifndef Q_OS_MACOS // where the app bundle has the icon for the Dock
     QApplication::setWindowIcon(app_icon());
+#endif
 
     QCommandLineParser parser;
     parser.addHelpOption();

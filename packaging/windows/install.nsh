@@ -10,7 +10,8 @@ WriteRegStr HKLM "Software\Classes\Torrent.Magnet" "" "Magnet link"
 WriteRegStr HKLM "Software\Classes\Torrent.Magnet" "URL Protocol" ""
 WriteRegStr HKLM "Software\Classes\Torrent.Magnet\shell\open\command" "" '"$INSTDIR\bin\torrent-desktop.exe" "%1"'
 
-WriteRegStr HKLM "Software\Torrent\Capabilities" "ApplicationName" "Torrent"
+WriteRegStr HKLM "Software\Torrent\Capabilities" "ApplicationName" "Fors Torrent"
+WriteRegStr HKLM "Software\Torrent\Capabilities" "ApplicationIcon" "$INSTDIR\bin\torrent-desktop.exe,0"
 WriteRegStr HKLM "Software\Torrent\Capabilities" "ApplicationDescription" "Downloads torrents"
 WriteRegStr HKLM "Software\Torrent\Capabilities\FileAssociations" ".torrent" "Torrent.File"
 WriteRegStr HKLM "Software\Torrent\Capabilities\UrlAssociations" "magnet" "Torrent.Magnet"
