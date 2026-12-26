@@ -4,10 +4,11 @@ This software uses the following components, each under its own license.
 
 | Component | License | Source |
 | --- | --- | --- |
-| Qt 6 (Core, Gui, Widgets and the platform plugins they load) | LGPL-3.0-only | https://download.qt.io/official_releases/qt/ |
+| Qt 6 (Core, Gui, Network, Widgets and the platform plugins they load) | LGPL-3.0-only | https://download.qt.io/official_releases/qt/ |
 | libtorrent (Arvid Norberg) | BSD-3-Clause and others listed in its COPYING file | https://github.com/arvidn/libtorrent |
 | Boost | BSL-1.0 | https://www.boost.org |
 | OpenSSL | Apache-2.0 | https://www.openssl.org |
+| SQLite | Public domain | https://www.sqlite.org |
 | CLI11 | BSD-3-Clause | https://github.com/CLIUtils/CLI11 |
 | Catch2 (tests only, not distributed) | BSL-1.0 | https://github.com/catchorg/Catch2 |
 

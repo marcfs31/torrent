@@ -31,6 +31,8 @@ std::string sample_data(std::size_t size);
 // on Windows: libtorrent needs the TCP port the system picks for UDP too, and Windows can have
 // blocks of UDP ports reserved in that range.
 std::string local_address();
+// Only the port of such an address.
+int free_port();
 
 // Path inside the torrent, and content.
 using Files = std::map<std::string, std::string>;
