@@ -5,14 +5,18 @@
 #include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/session_params.hpp>
 #include <libtorrent/settings_pack.hpp>
+#include <libtorrent/torrent_handle.hpp>
 #include <libtorrent/torrent_info.hpp>
+#include <libtorrent/torrent_status.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <random>
+#include <thread>
 
 namespace lt = libtorrent;
 namespace fs = std::filesystem;
@@ -86,7 +90,15 @@ Seeder::Seeder(const Files& files, lt::create_flags_t flags) : session_(local_on
     params.save_path = utf8(folder_.path());
     params.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
     magnet_ = lt::make_magnet_uri(params);
-    session_.add_torrent(std::move(params));
+    const lt::torrent_handle handle = session_.add_torrent(std::move(params));
+
+    // Until the files are checked, the session turns peers away, and they retry only a minute
+    // later.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!handle.status().is_seeding) {
+        REQUIRE(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
 }
 
 std::string Seeder::address() const {
