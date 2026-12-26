@@ -34,6 +34,26 @@ On macOS the command is inside the app. To use it from a terminal:
 sudo ln -s /Applications/Torrent.app/Contents/Helpers/torrent /usr/local/bin/torrent
 ```
 
+### Queue, schedule and seeding
+
+```sh
+torrent settings --max-downloads 3 --max-seeds 5       # the others wait in the queue
+torrent queue 3f2a top                                 # or up, down, bottom, or a number
+torrent settings --seed-ratio 1.5 --seed-time 2d       # stop at whichever comes first
+torrent limits 3f2a --upload-limit 200K --seed-ratio none
+torrent schedule add --days mon-fri --from 09:00 --to 17:00 --download-limit 500K
+torrent schedule add --from 01:00 --to 06:00 --pause
+torrent settings --watch-folder ~/Torrents
+```
+
+- Downloads and seeds that have not moved any data for about a minute do not count towards the
+  limit, so they cannot block the queue.
+- Seeding has no limit until you set one. A torrent that reached its limit is paused, and you can
+  resume it to keep seeding.
+- When several schedule entries match, the first one applies.
+- The watched folder adds every `.torrent` file you put into it, and renames the file to end in
+  `.added`.
+
 ### One download without the service
 
 ```sh
