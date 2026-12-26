@@ -45,7 +45,8 @@ QLabel* hint_label(const QString& text) {
 
 } // namespace
 
-SettingsDialog::SettingsDialog(const Settings& settings, Theme theme, QWidget* parent)
+SettingsDialog::SettingsDialog(const Settings& settings, const Preferences& preferences,
+                               QWidget* parent)
     : QDialog(parent), before_(settings),
       folder_(new QLineEdit(QDir::toNativeSeparators(settings.download_folder))),
       watched_folder_(new QLineEdit(QDir::toNativeSeparators(settings.watched_folder))),
@@ -55,7 +56,10 @@ SettingsDialog::SettingsDialog(const Settings& settings, Theme theme, QWidget* p
       max_downloads_(count_box(settings.max_active_downloads)),
       max_seeds_(count_box(settings.max_active_seeds)),
       seeding_(new SeedingLimitsEdit(settings.seeding)), port_(new QSpinBox),
-      discovery_(new QCheckBox(tr("Find peers without a tracker"))), theme_(new QComboBox) {
+      discovery_(new QCheckBox(tr("Find peers without a tracker"))), theme_(new QComboBox),
+      start_at_login_(new QCheckBox(tr("Start when I &log in, without the window"))),
+      keep_in_tray_(new QCheckBox(tr("&Keep running in the system tray when I close the window"))),
+      notify_(new QCheckBox(tr("Show a &notification when a download finishes or fails"))) {
     setWindowTitle(tr("Settings"));
     setMinimumWidth(560);
     folder_->setObjectName("folder");
@@ -117,12 +121,22 @@ SettingsDialog::SettingsDialog(const Settings& settings, Theme theme, QWidget* p
     theme_->addItem(tr("Same as the system"), QVariant::fromValue(Theme::system));
     theme_->addItem(tr("Light"), QVariant::fromValue(Theme::light));
     theme_->addItem(tr("Dark"), QVariant::fromValue(Theme::dark));
-    theme_->setCurrentIndex(static_cast<int>(theme));
-    auto* const window = new QGroupBox(tr("Window"));
-    auto* const window_form = new QFormLayout(window);
-    window_form->addRow(tr("&Theme:"), theme_);
-    general->addWidget(window);
-    window->setVisible(can_choose_theme());
+    theme_->setCurrentIndex(static_cast<int>(preferences.theme));
+    start_at_login_->setObjectName("startAtLogin");
+    start_at_login_->setChecked(preferences.start_at_login);
+    keep_in_tray_->setObjectName("keepInTray");
+    keep_in_tray_->setChecked(preferences.keep_in_tray);
+    notify_->setObjectName("notify");
+    notify_->setChecked(preferences.notify);
+    auto* const app = new QGroupBox(tr("App"));
+    auto* const app_form = new QFormLayout(app);
+    app_form->addRow(tr("&Theme:"), theme_);
+    app_form->setRowVisible(theme_, can_choose_theme());
+    app_form->addRow(start_at_login_);
+    app_form->addRow(keep_in_tray_);
+    app_form->addRow(notify_);
+    app_form->addRow(hint_label(tr("Closing the window never stops your downloads. Quit does.")));
+    general->addWidget(app);
     general->addStretch();
 
     QVBoxLayout* const speed = add_tab(tr("Speed"));
@@ -189,8 +203,13 @@ Settings SettingsDialog::settings() const {
     return settings;
 }
 
-Theme SettingsDialog::theme() const {
-    return theme_->currentData().value<Theme>();
+Preferences SettingsDialog::preferences() const {
+    Preferences preferences;
+    preferences.theme = theme_->currentData().value<Theme>();
+    preferences.start_at_login = start_at_login_->isChecked();
+    preferences.keep_in_tray = keep_in_tray_->isChecked();
+    preferences.notify = notify_->isChecked();
+    return preferences;
 }
 
 } // namespace torrent::gui

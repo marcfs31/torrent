@@ -122,7 +122,7 @@ jobs:
 
       - name: Package
         if: matrix.package
-        run: cd build && cpack
+        run: cd build && (cpack || (cat _CPack_Packages/*/NSIS/NSISOutput.log; exit 1))
 
       - name: Check the Linux package
         if: matrix.package && runner.os == 'Linux'
@@ -136,6 +136,10 @@ jobs:
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service start
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service stop
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH xvfb-run -a torrent-desktop --smoke-test
+          sudo apt-get install -y desktop-file-utils xdg-utils
+          desktop-file-validate /opt/torrent/share/applications/torrent-desktop.desktop
+          sudo update-desktop-database /usr/share/applications
+          test "$(xdg-mime query default x-scheme-handler/magnet)" = torrent-desktop.desktop
 
       - name: Check the macOS package
         if: matrix.package && runner.os == 'macOS'
@@ -147,6 +151,9 @@ jobs:
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service stop
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH \
             /tmp/torrent-dmg/Torrent.app/Contents/MacOS/Torrent --smoke-test
+          plutil -lint /tmp/torrent-dmg/Torrent.app/Contents/Info.plist
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw \
+            /tmp/torrent-dmg/Torrent.app/Contents/Info.plist)" = magnet
           if otool -L /tmp/torrent-dmg/Torrent.app/Contents/{MacOS,Helpers}/* | grep Qt | grep -v @; then
             echo "Qt was not bundled" && exit 1
           fi
@@ -166,6 +173,17 @@ jobs:
           }
           $app = Start-Process C:\torrent-test\bin\torrent-desktop.exe -ArgumentList '--smoke-test' -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit 1 }
+          $command = '"C:\torrent-test\bin\torrent-desktop.exe" "%1"'
+          foreach ($class in 'Torrent.Magnet', 'Torrent.File', 'magnet') {
+            $key = "HKLM:\Software\Classes\$class\shell\open\command"
+            if ((Get-ItemProperty $key).'(default)' -ne $command) { exit 1 }
+          }
+          # Uninstalling has to stop the app first, because Windows cannot delete running programs.
+          Start-Process C:\torrent-test\bin\torrent-desktop.exe
+          Start-Sleep -Seconds 10
+          Start-Process C:\torrent-test\Uninstall.exe -ArgumentList '/S', '_?=C:\torrent-test' -Wait
+          if (Test-Path C:\torrent-test\bin) { exit 1 }
+          if (Test-Path HKLM:\Software\Classes\magnet) { exit 1 }
 
       - name: Keep the package
         if: matrix.package

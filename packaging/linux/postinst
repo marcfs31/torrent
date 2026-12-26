@@ -4,3 +4,7 @@ ln -sf /opt/torrent/bin/torrent /usr/bin/torrent
 ln -sf /opt/torrent/bin/torrent-desktop /usr/bin/torrent-desktop
 mkdir -p /usr/share/applications
 ln -sf /opt/torrent/share/applications/torrent-desktop.desktop /usr/share/applications/torrent-desktop.desktop
+# Makes the system notice that the app opens magnet links and .torrent files.
+if command -v update-desktop-database > /dev/null; then
+    update-desktop-database -q /usr/share/applications || true
+fi

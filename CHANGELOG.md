@@ -2,6 +2,24 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- An icon in the system tray, or in the menu bar on macOS, with the current speed.
+- A notification when a download finishes or fails.
+- The app opens magnet links and .torrent files from the browser and the file manager, and
+  `torrent-desktop` takes them as arguments. Starting the app a second time shows the window that
+  is already open.
+- A setting to start at login, without the window.
+
+### Changed
+
+- Closing the window keeps the app in the tray. There is a setting to turn this off, and the
+  downloads go on either way.
+- Quit now also stops the downloads and the background service. Before, it only closed the window.
+- The Windows installer stops the app before it updates or removes it.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
