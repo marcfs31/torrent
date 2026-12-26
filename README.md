@@ -1,18 +1,19 @@
-# Torrent
+<img src="packaging/icons/fors-torrent.svg" width="96" alt="">
+
+# Fors Torrent
 
 A torrent download manager for macOS, Windows and Linux, with a desktop app and a command line.
 It is written in C++ with Qt and libtorrent.
 
 This is an early version. The desktop app and the command line manage the same downloads. Run
-`torrent-desktop --demo` to try the desktop app with made-up torrents. "Torrent" is a placeholder
-name.
+`torrent-desktop --demo` to try the desktop app with made-up torrents.
 
 ## Use the desktop app
 
 - Closing the window keeps the downloads running, with an icon in the system tray (in the menu bar
   on macOS). Quit stops them until you open the app again.
 - Magnet links and `.torrent` files can open in the app. If another app opens them now, choose
-  Torrent in the settings of your system or browser.
+  Fors Torrent in the settings of your system or browser.
 - In the settings you can start the app at login, turn off the notifications, or make the app end
   when you close the window.
 - Some Linux desktops, such as plain GNOME, have no tray. The app then ends when you close the
@@ -45,7 +46,7 @@ user on this computer. See [docs/protocol.md](docs/protocol.md).
 On macOS the command is inside the app. To use it from a terminal:
 
 ```sh
-sudo ln -s /Applications/Torrent.app/Contents/Helpers/torrent /usr/local/bin/torrent
+sudo ln -s "/Applications/Fors Torrent.app/Contents/Helpers/torrent" /usr/local/bin/torrent
 ```
 
 ### Queue, schedule and seeding

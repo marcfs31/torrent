@@ -1,12 +1,11 @@
 # Installs the programs and builds a package for the current system.
-#   macOS:   .dmg holding Torrent.app, with the other programs in its Helpers folder
+#   macOS:   .dmg holding Fors Torrent.app, with the other programs in its Helpers folder
 #   Windows: installer
 #   Linux:   .deb that installs to /opt/torrent, with links in /usr/bin
 
 if(APPLE)
-    # The programs share the Qt libraries inside the app. They cannot be in the MacOS folder,
-    # because "torrent" and "Torrent" are the same file name there.
-    set(bin_dir Torrent.app/Contents/Helpers)
+    # The programs share the Qt libraries inside the app.
+    set(bin_dir "Fors Torrent.app/Contents/Helpers")
     set(license_dir licenses)
     set_target_properties(torrent_cli torrent_service PROPERTIES
                           INSTALL_RPATH @executable_path/../Frameworks)
@@ -43,7 +42,7 @@ if(TORRENT_BUILD_GUI)
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     if(Qt6_VERSION VERSION_GREATER_EQUAL 6.5)
         if(APPLE)
-            set(desktop_path Torrent.app)
+            set(desktop_path "Fors Torrent.app")
             set(other_paths ${bin_dir}/$<TARGET_FILE_NAME:torrent_cli>
                             ${bin_dir}/$<TARGET_FILE_NAME:torrent_service>)
         elseif(WIN32)
@@ -73,13 +72,18 @@ qt_deploy_runtime_dependencies(
     if(UNIX AND NOT APPLE)
         install(FILES packaging/linux/torrent-desktop.desktop
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+        install(FILES packaging/icons/fors-torrent.svg
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+                RENAME torrent-desktop.svg)
     endif()
 endif()
 
 set(CPACK_PACKAGE_NAME torrent)
 set(CPACK_PACKAGE_VENDOR "Marc Fors")
 set(CPACK_PACKAGE_CONTACT "Marc Fors <https://github.com/marcfs31/torrent>")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY Torrent)
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "Fors Torrent")
+# The name from before 0.8.0, so that the Windows installer still finds and replaces older versions.
+set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY Torrent)
 set(CPACK_RESOURCE_FILE_LICENSE ${CMAKE_SOURCE_DIR}/LICENSE)
 set(CPACK_VERBATIM_VARIABLES ON)
 set(CPACK_OUTPUT_FILE_PREFIX ${CMAKE_BINARY_DIR}/packages)
@@ -88,15 +92,20 @@ set(CPACK_PACKAGE_FILE_NAME
 
 if(APPLE)
     set(CPACK_GENERATOR DragNDrop)
+    set(CPACK_DMG_VOLUME_NAME "Fors Torrent")
     unset(CPACK_RESOURCE_FILE_LICENSE)
 elseif(WIN32)
     set(CPACK_GENERATOR NSIS)
-    set(CPACK_NSIS_DISPLAY_NAME Torrent)
-    set(CPACK_NSIS_PACKAGE_NAME Torrent)
+    set(CPACK_NSIS_DISPLAY_NAME "Fors Torrent")
+    set(CPACK_NSIS_PACKAGE_NAME "Fors Torrent")
+    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\torrent-desktop.exe")
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
-    set(CPACK_PACKAGE_EXECUTABLES torrent-desktop Torrent)
+    set(CPACK_PACKAGE_EXECUTABLES torrent-desktop "Fors Torrent")
     # NSIS on Windows only finds files with backslashes in their path.
     file(TO_NATIVE_PATH ${CMAKE_SOURCE_DIR}/packaging/windows nsis_dir)
+    file(TO_NATIVE_PATH ${CMAKE_SOURCE_DIR}/packaging/icons/fors-torrent.ico nsis_icon)
+    set(CPACK_NSIS_MUI_ICON ${nsis_icon})
+    set(CPACK_NSIS_MUI_UNIICON ${nsis_icon})
     set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "!include \"${nsis_dir}\\install.nsh\"")
     set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "!include \"${nsis_dir}\\uninstall.nsh\"")
 else()

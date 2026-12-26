@@ -26,18 +26,27 @@ target_link_libraries(torrent_gui PUBLIC torrent_client Qt6::Widgets PRIVATE tor
 
 qt_add_executable(torrent_desktop main.cpp)
 target_link_libraries(torrent_desktop PRIVATE torrent_gui)
-# The command line program is called "torrent", and Windows file names ignore case.
 if(APPLE)
-    set(desktop_name Torrent)
+    set(desktop_name "Fors Torrent")
+    set(icon ${PROJECT_SOURCE_DIR}/packaging/icons/fors-torrent.icns)
+    target_sources(torrent_desktop PRIVATE ${icon})
+    set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 else()
     set(desktop_name torrent-desktop)
+endif()
+if(WIN32)
+    # The icon, and the name that Windows shows for the program.
+    configure_file(${PROJECT_SOURCE_DIR}/packaging/windows/torrent-desktop.rc.in
+                   torrent-desktop.rc @ONLY)
+    target_sources(torrent_desktop PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/torrent-desktop.rc)
 endif()
 set_target_properties(torrent_desktop PROPERTIES
     OUTPUT_NAME ${desktop_name}
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
     MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in
-    MACOSX_BUNDLE_BUNDLE_NAME "Torrent"
+    MACOSX_BUNDLE_BUNDLE_NAME "Fors Torrent"
+    MACOSX_BUNDLE_ICON_FILE fors-torrent.icns
     MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.marcfs31.torrent"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"

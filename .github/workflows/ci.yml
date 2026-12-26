@@ -138,6 +138,7 @@ jobs:
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH xvfb-run -a torrent-desktop --smoke-test
           sudo apt-get install -y desktop-file-utils xdg-utils
           desktop-file-validate /opt/torrent/share/applications/torrent-desktop.desktop
+          test -f "$(sed -n 's/^Icon=//p' /opt/torrent/share/applications/torrent-desktop.desktop)"
           sudo update-desktop-database /usr/share/applications
           test "$(xdg-mime query default x-scheme-handler/magnet)" = torrent-desktop.desktop
 
@@ -145,16 +146,18 @@ jobs:
         if: matrix.package && runner.os == 'macOS'
         run: |
           hdiutil attach build/packages/torrent-*.dmg -nobrowse -mountpoint /tmp/torrent-dmg
-          ln -s /tmp/torrent-dmg/Torrent.app/Contents/Helpers/torrent /tmp/torrent
+          app="/tmp/torrent-dmg/Fors Torrent.app"
+          ln -s "$app/Contents/Helpers/torrent" /tmp/torrent
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent --version
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service start
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service stop
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH \
-            /tmp/torrent-dmg/Torrent.app/Contents/MacOS/Torrent --smoke-test
-          plutil -lint /tmp/torrent-dmg/Torrent.app/Contents/Info.plist
+            "$app/Contents/MacOS/Fors Torrent" --smoke-test
+          plutil -lint "$app/Contents/Info.plist"
+          test -f "$app/Contents/Resources/$(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist")"
           test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw \
-            /tmp/torrent-dmg/Torrent.app/Contents/Info.plist)" = magnet
-          if otool -L /tmp/torrent-dmg/Torrent.app/Contents/{MacOS,Helpers}/* | grep Qt | grep -v @; then
+            "$app/Contents/Info.plist")" = magnet
+          if otool -L "$app"/Contents/{MacOS,Helpers}/* | grep Qt | grep -v @; then
             echo "Qt was not bundled" && exit 1
           fi
           hdiutil detach /tmp/torrent-dmg
@@ -178,6 +181,7 @@ jobs:
           }
           $app = Start-Process C:\torrent-test\bin\torrent-desktop.exe -ArgumentList '--smoke-test' -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit 1 }
+          if ((Get-Item C:\torrent-test\bin\torrent-desktop.exe).VersionInfo.FileDescription -ne 'Fors Torrent') { exit 1 }
           $command = '"C:\torrent-test\bin\torrent-desktop.exe" "%1"'
           foreach ($class in 'Torrent.Magnet', 'Torrent.File', 'magnet') {
             $key = "HKLM:\Software\Classes\$class\shell\open\command"
@@ -233,4 +237,4 @@ jobs:
           grep -q '[^[:space:]]' notes.md
           (cd packages && sha256sum -- * > SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "Torrent $version" --notes-file notes.md packages/*
+            --title "Fors Torrent $version" --notes-file notes.md packages/*

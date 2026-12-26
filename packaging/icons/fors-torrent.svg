@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Fors Torrent</title>
+  <rect width="512" height="512" rx="112" fill="#10131c"/>
+  <g transform="translate(179 133) scale(1.98) skewX(-12)">
+    <path fill="#fff" d="M0 0H74V24H24V48H80L72 72H24V108L0 124Z"/>
+    <path fill="#2d5bff" d="M82 0H104L96 24H82Z"/>
+  </g>
+</svg>

@@ -92,7 +92,7 @@ void UpdateCheck::send() {
         return; // the answer on its way serves both
     }
     QNetworkRequest request(address_);
-    request.setHeader(QNetworkRequest::UserAgentHeader, "Torrent/" + current_.toString());
+    request.setHeader(QNetworkRequest::UserAgentHeader, "ForsTorrent/" + current_.toString());
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
     reply_ = network_.get(request);
