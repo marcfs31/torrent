@@ -1,9 +1,14 @@
 Copyright (c) 2026 Marc Fors. All rights reserved.
 
 This software and its source code are proprietary. The source code is published
-for viewing only. No license is granted, expressly or by implication, to use,
-copy, modify, merge, publish, distribute, sublicense or sell this software or
-any part of it without prior written permission from the copyright holder.
+for viewing only. Except as stated in the next paragraph, no license is granted,
+expressly or by implication, to use, copy, modify, merge, publish, distribute,
+sublicense or sell this software or any part of it without prior written
+permission from the copyright holder.
+
+You may download, install and run the official releases that the copyright
+holder publishes at https://github.com/marcfs31/torrent/releases, free of charge
+and for personal use.
 
 Publishing this repository on GitHub gives other GitHub users only the rights
 that the GitHub Terms of Service require, such as viewing and forking the
