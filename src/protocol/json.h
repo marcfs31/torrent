@@ -72,7 +72,7 @@ template <class T> void read(const QJsonObject& json, const char* key, QList<T>&
     }
     value.clear();
     const QJsonArray array = field.toArray();
-    for (const QJsonValue& item : array) {
+    for (const QJsonValue item : array) {
         if (!item.isObject()) {
             throw JsonError(std::string("\"") + key + "\" has to hold objects.");
         }

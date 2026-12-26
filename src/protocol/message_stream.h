@@ -13,7 +13,7 @@ class MessageStream : public QObject {
 
 public:
     // Longer lines are treated as a broken connection.
-    static constexpr qsizetype max_message = 64 * 1024 * 1024;
+    static constexpr qsizetype max_message = qsizetype{64} * 1024 * 1024;
 
     // Takes ownership of the socket.
     explicit MessageStream(QLocalSocket* socket, QObject* parent = nullptr);

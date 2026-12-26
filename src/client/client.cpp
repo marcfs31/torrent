@@ -23,7 +23,7 @@ namespace {
 constexpr auto open_timeout = 20s;
 
 QString service_program() {
-    const QString chosen = qEnvironmentVariable("TORRENT_SERVICE");
+    QString chosen = qEnvironmentVariable("TORRENT_SERVICE");
     if (!chosen.isEmpty()) {
         return chosen;
     }
@@ -72,8 +72,10 @@ Client::Client(Options options, QObject* parent) : QObject(parent), options_(std
     retry_.setSingleShot(true);
     connect(&retry_, &QTimer::timeout, this, &Client::connect_socket);
     deadline_.setSingleShot(true);
-    connect(&deadline_, &QTimer::timeout, this,
-            [this] { end(tr("The background service did not respond.")); });
+    connect(&deadline_, &QTimer::timeout, this, [this] {
+        end(tr("The background service did not respond. %1 may say why.")
+                .arg(QDir::toNativeSeparators(options_.data_folder + "/service.log")));
+    });
 }
 
 Client::~Client() = default;
@@ -144,7 +146,7 @@ void Client::socket_failed() {
 
 bool Client::start_service() {
     const QString program = service_program();
-    if (program.isEmpty() || !QDir().mkpath(options_.data_folder)) {
+    if (program.isEmpty() || !create_data_folder(options_.data_folder)) {
         return false;
     }
     QProcess process;

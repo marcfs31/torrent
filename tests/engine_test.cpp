@@ -18,7 +18,7 @@ namespace {
 
 const torrent::EngineOptions local{.listen = "127.0.0.1:0", .discovery = false};
 
-Status wait(const Engine& engine, Engine::Id id, State wanted = State::finished) {
+Status wait(const Engine& engine, const Engine::Id& id, State wanted = State::finished) {
     const auto deadline = std::chrono::steady_clock::now() + 60s;
     while (true) {
         Status status = engine.status(id);
@@ -53,7 +53,7 @@ TEST_CASE("downloads from another peer") {
     {
         Engine engine(local);
         const auto id = engine.add(use_magnet ? seeder.magnet() : seeder.torrent_file(),
-                                   {folder.path(), {seeder.address()}});
+                                   {.folder = folder.path(), .peers = {seeder.address()}});
         const Status status = wait(engine, id);
         CHECK(status.error.empty());
         REQUIRE(status.state == State::finished);
@@ -70,7 +70,7 @@ TEST_CASE("a recheck finds damaged files and the next run repairs them") {
     const Seeder seeder(Files{{"file.bin", content}});
     const TempFolder folder;
     const auto file = folder.path() / "sample" / "file.bin";
-    const torrent::AddOptions options{folder.path(), {seeder.address()}};
+    const torrent::AddOptions options{.folder = folder.path(), .peers = {seeder.address()}};
     {
         Engine engine(local);
         const auto id = engine.add(seeder.torrent_file(), options);
@@ -99,7 +99,7 @@ TEST_CASE("continues from files that are already there") {
     write_file(folder.path() / "sample" / "file.bin", content);
 
     Engine engine(local);
-    const auto id = engine.add(seeder.torrent_file(), {folder.path(), {}});
+    const auto id = engine.add(seeder.torrent_file(), {.folder = folder.path()});
     CHECK(wait(engine, id).state == State::finished);
 }
 
@@ -114,7 +114,7 @@ TEST_CASE("a torrent cannot write outside its folder") {
     const auto inside = folder.path() / "a" / "b" / "downloads";
 
     Engine engine(local);
-    const auto id = engine.add(utf8(file), {inside, {}});
+    const auto id = engine.add(utf8(file), {.folder = inside});
     const auto root = std::filesystem::weakly_canonical(inside);
     for (const std::string& path : engine.file_paths(id)) {
         const auto full = std::filesystem::weakly_canonical(
@@ -135,7 +135,7 @@ TEST_CASE("explains sources it cannot use") {
                       std::string("https://example.com/file.torrent"), utf8(broken), std::string());
 
     Engine engine(local);
-    CHECK_THROWS_AS(engine.add(source, {folder.path(), {}}), EngineError);
+    CHECK_THROWS_AS(engine.add(source, {.folder = folder.path()}), EngineError);
 }
 
 TEST_CASE("rejects bad peer addresses") {
@@ -144,5 +144,59 @@ TEST_CASE("rejects bad peer addresses") {
     const Seeder seeder(Files{{"file.bin", "hello"}});
     const TempFolder folder;
     Engine engine(local);
-    CHECK_THROWS_AS(engine.add(seeder.torrent_file(), {folder.path(), {peer}}), EngineError);
+    CHECK_THROWS_AS(engine.add(seeder.torrent_file(), {.folder = folder.path(), .peers = {peer}}),
+                    EngineError);
+}
+
+TEST_CASE("deleting a torrent keeps files that are not part of it") {
+    const Seeder seeder(Files{{"file.bin", "hello"}});
+    const TempFolder folder;
+    Engine engine(local);
+    const auto id =
+        engine.add(seeder.torrent_file(), {.folder = folder.path(), .peers = {seeder.address()}});
+    REQUIRE(wait(engine, id).state == State::finished);
+    REQUIRE(engine.flush(id, 30s));
+    write_file(folder.path() / "sample" / "mine.txt", "keep");
+
+    engine.remove(id, true);
+    CHECK_FALSE(engine.contains(id));
+    CHECK_THROWS_AS(engine.status(id), EngineError);
+    const auto deadline = std::chrono::steady_clock::now() + 30s;
+    std::vector<std::pair<Engine::Id, std::string>> removed;
+    while (removed.empty() && std::chrono::steady_clock::now() < deadline) {
+        removed = engine.poll().removed;
+        std::this_thread::sleep_for(20ms);
+    }
+    CHECK(removed == std::vector{std::pair{id, std::string()}});
+    CHECK_FALSE(std::filesystem::exists(folder.path() / "sample" / "file.bin"));
+    CHECK(read_file(folder.path() / "sample" / "mine.txt") == "keep");
+}
+
+TEST_CASE("a torrent whose folder is gone waits instead of starting over") {
+    const Seeder seeder(Files{{"file.bin", "hello"}});
+    const TempFolder folder;
+    const auto drive = folder.path() / "drive";
+    std::vector<char> data;
+    Engine::Id id;
+    {
+        Engine engine(local);
+        id = engine.add(seeder.torrent_file(), {.folder = drive, .peers = {seeder.address()}});
+        data = engine.poll().to_store.at(0).second;
+        REQUIRE(wait(engine, id).state == State::finished);
+        REQUIRE(engine.flush(id, 30s));
+    }
+    std::filesystem::rename(drive, folder.path() / "unplugged");
+
+    Engine engine(local);
+    engine.load(id, data);
+    CHECK(engine.status(id).state == State::failed);
+    CHECK_THROWS_AS(engine.resume(id), EngineError);
+    std::filesystem::rename(folder.path() / "unplugged", drive);
+    engine.resume(id);
+    CHECK(wait(engine, id).state == State::finished);
+}
+
+TEST_CASE("damaged stored data is refused") {
+    Engine engine(local);
+    CHECK_THROWS_AS(engine.load("id", {'x'}), EngineError);
 }

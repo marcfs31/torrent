@@ -1,9 +1,11 @@
+# NewDelete misreads the reference count inside QPointer. The address sanitizer covers it.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   -bugprone-exception-escape,
   clang-analyzer-*,
+  -clang-analyzer-cplusplus.NewDelete,
   -clang-analyzer-cplusplus.NewDeleteLeaks,
   -bugprone-chained-comparison,
   performance-*,
