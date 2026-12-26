@@ -10,6 +10,7 @@
 #include "gui/progress_delegate.h"
 #include "gui/settings_dialog.h"
 #include "gui/theme.h"
+#include "gui/update_check.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -18,6 +19,7 @@
 #include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QGuiApplication>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
@@ -88,12 +90,13 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
       empty_text_(new QLabel), empty_add_(new QPushButton(tr("Add torrent…"))),
       retry_(new QPushButton(tr("Try again"))), details_(new DetailsPanel),
       sides_(new QSplitter(Qt::Horizontal)), stack_(new QSplitter(Qt::Vertical)),
-      totals_(new QLabel), rules_(new QLabel) {
+      totals_(new QLabel), update_bar_(new QFrame), update_text_(new QLabel), rules_(new QLabel) {
     setWindowTitle(tr("Torrent"));
     setAcceptDrops(true);
     resize(1280, 720);
     create_actions();
     create_list();
+    create_update_bar();
 
     filters_->setObjectName("filters");
     filters_->setFrameShape(QFrame::NoFrame);
@@ -138,7 +141,13 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
     sides_->setStretchFactor(1, 1);
     sides_->setChildrenCollapsible(false);
     sides_->setSizes({160, 1120});
-    setCentralWidget(sides_);
+    auto* const center = new QWidget;
+    auto* const center_layout = new QVBoxLayout(center);
+    center_layout->setContentsMargins(0, 0, 0, 0);
+    center_layout->setSpacing(0);
+    center_layout->addWidget(update_bar_);
+    center_layout->addWidget(sides_, 1);
+    setCentralWidget(center);
     rules_->setObjectName("rulesStatus");
     rules_->setTextFormat(Qt::PlainText);
     // Ignores the length of the text, so that a long one does not widen the window.
@@ -218,10 +227,10 @@ void MainWindow::create_actions() {
     torrent->addSeparator();
     torrent->addAction(remove_);
 
-    QMenu* const help = menuBar()->addMenu(tr("&Help"));
-    QAction* const about = help->addAction(tr("&About Torrent"), this, &MainWindow::show_about);
+    help_ = menuBar()->addMenu(tr("&Help"));
+    QAction* const about = help_->addAction(tr("&About Torrent"), this, &MainWindow::show_about);
     about->setMenuRole(QAction::AboutRole);
-    QAction* const about_qt = help->addAction(tr("About &Qt"));
+    QAction* const about_qt = help_->addAction(tr("About &Qt"));
     about_qt->setMenuRole(QAction::AboutQtRole);
     connect(about_qt, &QAction::triggered, this, [this] { QMessageBox::aboutQt(this); });
 
@@ -295,6 +304,59 @@ void MainWindow::create_list() {
     connect(list_, &QAbstractItemView::doubleClicked, this, &MainWindow::open_folder);
     connect(list_->selectionModel(), &QItemSelectionModel::selectionChanged, this,
             &MainWindow::selection_changed);
+}
+
+void MainWindow::create_update_bar() {
+    update_bar_->setObjectName("updateBar");
+    update_bar_->setAutoFillBackground(true);
+    update_bar_->setBackgroundRole(QPalette::AlternateBase);
+    update_text_->setTextFormat(Qt::PlainText);
+    auto* const download = new QPushButton(tr("Open download page"));
+    auto* const dismiss = new QPushButton(tr("Dismiss"));
+    dismiss->setObjectName("dismissUpdate");
+    auto* const layout = new QHBoxLayout(update_bar_);
+    layout->setContentsMargins(12, 6, 12, 6);
+    layout->addWidget(update_text_, 1);
+    layout->addWidget(download);
+    layout->addWidget(dismiss);
+    connect(download, &QPushButton::clicked, this,
+            [] { QDesktopServices::openUrl(download_page()); });
+    connect(dismiss, &QPushButton::clicked, this, [this] {
+        UpdateCheck::dismiss(new_version_);
+        update_bar_->hide();
+    });
+    update_bar_->hide();
+}
+
+void MainWindow::show_updates(UpdateCheck& updates) {
+    const auto tell = [this](QMessageBox::Icon kind, const QString& text) {
+        auto* const box = new QMessageBox(kind, tr("Updates"), text, QMessageBox::Ok, this);
+        box->setObjectName("updateBox");
+        box->setTextFormat(Qt::PlainText);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->open();
+    };
+    auto* const check = new QAction(tr("Check for &updates…"), this);
+    check->setObjectName("checkForUpdates");
+    check->setMenuRole(QAction::ApplicationSpecificRole);
+    help_->insertAction(help_->actions().value(0), check);
+    connect(check, &QAction::triggered, &updates, &UpdateCheck::check_now);
+    connect(&updates, &UpdateCheck::found, this, &MainWindow::show_new_version);
+    connect(&updates, &UpdateCheck::up_to_date, this, [this, tell] {
+        update_bar_->hide();
+        tell(QMessageBox::Information,
+             tr("There is no newer version. You have %1.").arg(TORRENT_APP_VERSION));
+    });
+    connect(&updates, &UpdateCheck::failed, this, [tell](const QString& reason) {
+        tell(QMessageBox::Warning, tr("Could not check for updates.\n%1").arg(reason));
+    });
+}
+
+void MainWindow::show_new_version(const QVersionNumber& version) {
+    new_version_ = version;
+    update_text_->setText(
+        tr("Version %1 is out. You have %2.").arg(version.toString(), TORRENT_APP_VERSION));
+    update_bar_->show();
 }
 
 void MainWindow::restore_layout() {

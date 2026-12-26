@@ -20,7 +20,8 @@ add_dependencies(service_tests torrent_cli torrent_service)
 catch_discover_tests(service_tests PROPERTIES TIMEOUT 120)
 
 if(TORRENT_BUILD_GUI)
-    add_executable(gui_tests app_test.cpp gui_test.cpp window_download_test.cpp offline_settings.h seeder.cpp seeder.h)
+    add_executable(gui_tests app_test.cpp gui_test.cpp update_test.cpp window_download_test.cpp
+                   offline_settings.h seeder.cpp seeder.h)
     target_link_libraries(gui_tests PRIVATE torrent_gui torrent_service_core
                           LibtorrentRasterbar::torrent-rasterbar Catch2::Catch2)
     target_compile_definitions(gui_tests PRIVATE

@@ -6,10 +6,12 @@
 #include "gui/service_backend.h"
 #include "gui/single_instance.h"
 #include "gui/theme.h"
+#include "gui/update_check.h"
 #include "protocol/location.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QSslSocket>
 #include <QTimer>
 
 using namespace torrent::gui;
@@ -41,6 +43,11 @@ int main(int argc, char** argv) {
 
     apply_theme(saved_theme());
     if (parser.isSet(smoke_test)) {
+        if (!QSslSocket::supportsSsl()) {
+            qCritical(
+                "This package cannot open secure connections, so it cannot look for updates.");
+            return 1;
+        }
         ServiceBackend backend; // not started, because the service would outlive the check
         MainWindow window(backend);
         window.show();
@@ -72,10 +79,16 @@ int main(int argc, char** argv) {
 
     ServiceBackend backend;
     MainWindow window(backend);
+    UpdateCheck updates(QVersionNumber::fromString(TORRENT_APP_VERSION));
+    window.show_updates(updates);
     App desktop(backend, window);
     QObject::connect(&instance, &SingleInstance::opened, &desktop, &App::open);
     QObject::connect(&instance, &SingleInstance::quit_requested, &app, &QCoreApplication::quit);
     desktop.start(parser.isSet(hidden));
+    // The tests set this, because they only talk to their own computer.
+    if (!qEnvironmentVariableIsSet("TORRENT_NO_UPDATE_CHECK")) {
+        updates.start();
+    }
     if (!sources.isEmpty()) {
         desktop.open(sources);
     }
