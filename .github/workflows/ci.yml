@@ -147,11 +147,13 @@ jobs:
         run: |
           check() {
             docker run --rm -e LC_ALL=C.UTF-8 -v "$PWD/build/packages:/packages:ro" "$1" sh -exc "
-              $2 /packages/torrent-*.rpm xorg-x11-server-Xvfb xauth
+              $2 /packages/torrent-*.rpm xorg-x11-server-Xvfb
               torrent --version
               torrent service start
               torrent service stop
-              xvfb-run -a torrent-desktop --smoke-test
+              Xvfb :9 &
+              sleep 3
+              DISPLAY=:9 torrent-desktop --smoke-test
               $3 torrent
               test ! -e /usr/bin/torrent
               test ! -e /opt/torrent/bin"
