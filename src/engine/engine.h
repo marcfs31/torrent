@@ -30,6 +30,23 @@ struct AddOptions {
     std::vector<std::string> peers;
 };
 
+// Bytes per second, 0 for no limit.
+struct SpeedLimits {
+    int download = 0;
+    int upload = 0;
+
+    bool operator==(const SpeedLimits&) const = default;
+};
+
+// How many torrents run at once, 0 for no limit. The others wait for their turn. Downloads and
+// seeds that are not moving any data do not count, so that they cannot block the queue.
+struct QueueLimits {
+    int downloads = 0;
+    int seeds = 0;
+
+    bool operator==(const QueueLimits&) const = default;
+};
+
 enum class State { fetching_metadata, checking, downloading, finished, failed };
 
 struct Status {
@@ -42,6 +59,10 @@ struct Status {
     int upload_rate = 0;
     int peers = 0;
     double progress = 0; // 0 to 1
+    bool paused = false;
+    std::int64_t uploaded_bytes = 0;
+    std::chrono::seconds seeding_time{0};
+    int queue_position = -1; // 0 is next, -1 when the download is finished
 };
 
 // Downloads one or more torrents. This is the only part of the app that uses libtorrent.
@@ -69,6 +90,18 @@ public:
     // Reads the files back from disk and checks them again. Damaged parts are downloaded again,
     // so follow status() until it is finished.
     void recheck(Id id);
+
+    void pause(Id id);
+    void resume(Id id);
+    void set_speed_limits(const SpeedLimits& limits);
+
+    void set_queue_limits(const QueueLimits& limits);
+    // Moves a download to that place in the queue. Does nothing to a finished one.
+    void move_in_queue(Id id, int position);
+    void set_speed_limits(Id id, const SpeedLimits& limits);
+    [[nodiscard]] SpeedLimits speed_limits(Id id) const;
+    // Stops all transfers without changing which torrents are paused.
+    void set_all_paused(bool paused);
 
     // The port peers can connect to, or 0 if there is none.
     [[nodiscard]] int listen_port() const;

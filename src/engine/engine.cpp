@@ -133,6 +133,9 @@ lt::session_params make_params(const EngineOptions& options) {
                               lt::settings_pack::enable_upnp, lt::settings_pack::enable_natpmp}) {
         settings.set_bool(setting, options.discovery);
     }
+    settings.set_int(lt::settings_pack::active_downloads, -1);
+    settings.set_int(lt::settings_pack::active_seeds, -1);
+    settings.set_int(lt::settings_pack::active_limit, -1);
     return lt::session_params(settings);
 }
 
@@ -164,8 +167,7 @@ Engine::Id Engine::add(const std::string& source, const AddOptions& options) {
     for (const std::string& peer : options.peers) {
         params.peers.push_back(parse_peer(peer));
     }
-    // The queue arrives in a later version. Until then every torrent runs at once.
-    params.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
+    params.flags |= lt::torrent_flags::auto_managed;
     params.flags |= lt::torrent_flags::duplicate_is_error;
 
     lt::error_code error;
@@ -191,7 +193,57 @@ Status Engine::status(Id id) const {
     status.upload_rate = from.upload_payload_rate;
     status.peers = from.num_peers;
     status.progress = from.progress_ppm / 1'000'000.0;
+    status.paused =
+        (from.flags & lt::torrent_flags::paused) && !(from.flags & lt::torrent_flags::auto_managed);
+    status.uploaded_bytes = from.all_time_upload;
+    status.seeding_time = from.seeding_duration;
+    status.queue_position = static_cast<int>(from.queue_position);
     return status;
+}
+
+void Engine::pause(Id id) {
+    impl_->torrents.at(id).unset_flags(lt::torrent_flags::auto_managed);
+    impl_->torrents.at(id).pause();
+}
+void Engine::resume(Id id) {
+    impl_->torrents.at(id).set_flags(lt::torrent_flags::auto_managed);
+}
+void Engine::set_speed_limits(const SpeedLimits& limits) {
+    lt::settings_pack settings;
+    settings.set_int(lt::settings_pack::download_rate_limit, limits.download);
+    settings.set_int(lt::settings_pack::upload_rate_limit, limits.upload);
+    impl_->session.apply_settings(std::move(settings));
+}
+
+void Engine::set_queue_limits(const QueueLimits& limits) {
+    const auto or_unlimited = [](int limit) { return limit == 0 ? -1 : limit; };
+    lt::settings_pack settings;
+    settings.set_int(lt::settings_pack::active_downloads, or_unlimited(limits.downloads));
+    settings.set_int(lt::settings_pack::active_seeds, or_unlimited(limits.seeds));
+    impl_->session.apply_settings(std::move(settings));
+}
+
+void Engine::move_in_queue(Id id, int position) {
+    impl_->torrents.at(id).queue_position_set(lt::queue_position_t(std::max(position, 0)));
+}
+
+void Engine::set_speed_limits(Id id, const SpeedLimits& limits) {
+    const lt::torrent_handle& handle = impl_->torrents.at(id);
+    handle.set_download_limit(limits.download);
+    handle.set_upload_limit(limits.upload);
+}
+
+SpeedLimits Engine::speed_limits(Id id) const {
+    const lt::torrent_handle& handle = impl_->torrents.at(id);
+    return {std::max(handle.download_limit(), 0), std::max(handle.upload_limit(), 0)};
+}
+
+void Engine::set_all_paused(bool paused) {
+    if (paused) {
+        impl_->session.pause();
+    } else {
+        impl_->session.resume();
+    }
 }
 
 std::vector<std::string> Engine::file_paths(Id id) const {

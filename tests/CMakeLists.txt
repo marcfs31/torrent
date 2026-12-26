@@ -2,7 +2,8 @@ find_package(Catch2 3 CONFIG REQUIRED)
 find_package(LibtorrentRasterbar 2.1 CONFIG REQUIRED)
 include(Catch)
 
-add_executable(engine_tests engine_test.cpp cli_test.cpp text_test.cpp seeder.cpp seeder.h)
+add_executable(engine_tests engine_test.cpp cli_test.cpp rule_runner_test.cpp rules_test.cpp text_test.cpp
+    watched_folder_test.cpp seeder.cpp seeder.h)
 target_link_libraries(engine_tests PRIVATE torrent_engine LibtorrentRasterbar::torrent-rasterbar Catch2::Catch2WithMain)
 target_compile_definitions(engine_tests PRIVATE TORRENT_CLI="$<TARGET_FILE:torrent_cli>")
 add_dependencies(engine_tests torrent_cli)
