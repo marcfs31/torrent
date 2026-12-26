@@ -79,6 +79,13 @@ public:
     // Returns the settings that are now in use.
     RequestId set_settings(const api::Settings& settings, QObject* context,
                            Reply<api::Settings> reply);
+    // Moves a download to this place in the queue, where 0 is the first.
+    RequestId move_in_queue(const QString& id, int position, QObject* context,
+                            Reply<api::Done> reply);
+    RequestId torrent_limits(const QString& id, QObject* context, Reply<api::TorrentLimits> reply);
+    RequestId set_torrent_limits(const QString& id, const api::TorrentLimits& limits,
+                                 QObject* context, Reply<api::TorrentLimits> reply);
+    RequestId rules_status(QObject* context, Reply<api::RulesStatus> reply);
     // Saves everything and stops the service.
     RequestId shut_down(QObject* context, Reply<api::Done> reply);
 
@@ -99,6 +106,8 @@ signals:
     void torrents_changed(const QList<torrent::api::Torrent>& torrents);
     void torrents_removed(const QStringList& ids);
     void settings_changed(const torrent::api::Settings& settings);
+    // Not sent at the start, so ask for rules_status() after subscribe().
+    void rules_status_changed(const torrent::api::RulesStatus& status);
 
 private:
     enum class Phase { closed, connecting, greeting, replacing, connected };

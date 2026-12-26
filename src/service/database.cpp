@@ -139,6 +139,18 @@ void Database::remove_torrent(const std::string& id) {
     Statement(database_.get(), "DELETE FROM torrents WHERE id = ?1").bind(1, id).step();
 }
 
+std::string Database::rules(const std::string& id) const {
+    Statement statement(database_.get(), "SELECT rules FROM torrents WHERE id = ?1");
+    return statement.bind(1, id).step() ? statement.text(0) : std::string();
+}
+
+void Database::store_rules(const std::string& id, const std::string& rules) {
+    Statement(database_.get(), "UPDATE torrents SET rules = ?2 WHERE id = ?1")
+        .bind(1, id)
+        .bind(2, rules)
+        .step();
+}
+
 std::string Database::setting(const std::string& name) const {
     Statement statement(database_.get(), "SELECT value FROM settings WHERE name = ?1");
     return statement.bind(1, name).step() ? statement.text(0) : std::string();

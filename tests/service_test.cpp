@@ -359,3 +359,184 @@ TEST_CASE("losing the service ends open requests") {
     wait_until([&] { return connection.client().is_connected(); });
     CHECK(list(connection).isEmpty());
 }
+
+namespace {
+
+torrent::api::Settings settings_of(Connection& connection) {
+    return connection.wait<torrent::api::Settings>(
+        [&](auto reply) { connection.client().settings(&connection.client(), reply); });
+}
+
+void change_settings(Connection& connection, const torrent::api::Settings& settings) {
+    const auto changed = connection.wait<torrent::api::Settings>([&](auto reply) {
+        connection.client().set_settings(settings, &connection.client(), reply);
+    });
+    CHECK(changed == settings);
+}
+
+torrent::api::RulesStatus rules_status(Connection& connection) {
+    return connection.wait<torrent::api::RulesStatus>(
+        [&](auto reply) { connection.client().rules_status(&connection.client(), reply); });
+}
+
+torrent::api::TorrentLimits limits_of(Connection& connection, const QString& id) {
+    return connection.wait<torrent::api::TorrentLimits>(
+        [&](auto reply) { connection.client().torrent_limits(id, &connection.client(), reply); });
+}
+
+torrent::api::ScheduleEntry always() {
+    torrent::api::ScheduleEntry entry;
+    entry.days = {0, 1, 2, 3, 4, 5, 6};
+    entry.end = 24 * 60;
+    return entry;
+}
+
+QStringList queue_of(Connection& connection) {
+    QMap<int, QString> places;
+    for (const Torrent& torrent : list(connection)) {
+        places.insert(torrent.queue_position, torrent.id);
+    }
+    return places.values();
+}
+
+} // namespace
+
+TEST_CASE("the queue keeps its order after a restart") {
+    const TestService service;
+    QStringList ids;
+    {
+        Connection connection(service.options());
+        for (const int size : {100'000, 100'001, 100'002}) {
+            const Seeder seeder(Files{{"file.bin", sample_data(static_cast<std::size_t>(size))}});
+            auto request = request_for(seeder);
+            request.peers.clear();
+            ids.append(add(connection, request).id);
+        }
+        CHECK(queue_of(connection) == ids);
+        connection.wait<Done>([&](auto reply) {
+            connection.client().move_in_queue(ids[2], 0, &connection.client(), reply);
+        });
+        ids.move(2, 0);
+        CHECK(queue_of(connection) == ids);
+        auto settings = settings_of(connection);
+        settings.max_active_downloads = 1;
+        change_settings(connection, settings);
+        TestService::stop(connection.client());
+    }
+    Connection connection(service.options());
+    CHECK(queue_of(connection) == ids);
+    wait_until([&] {
+        int queued = 0;
+        for (const Torrent& torrent : list(connection)) {
+            queued += torrent.state == State::queued ? 1 : 0;
+        }
+        return queued == 2;
+    });
+    for (const Torrent& torrent : list(connection)) {
+        CHECK((torrent.state == State::queued) == (torrent.id != ids[0]));
+    }
+}
+
+TEST_CASE("the schedule holds back transfers") {
+    const Seeder seeder(Files{{"file.bin", sample_data(300'000)}});
+    const TestService service;
+    Connection connection(service.options());
+    std::optional<torrent::api::RulesStatus> seen;
+    QObject::connect(&connection.client(), &Client::rules_status_changed, &connection.client(),
+                     [&](const auto& status) { seen = status; });
+    connection.client().subscribe();
+
+    auto settings = settings_of(connection);
+    settings.download_limit = 1'000'000;
+    settings.schedule = {always()};
+    settings.schedule[0].pause = true;
+    change_settings(connection, settings);
+    CHECK(rules_status(connection).paused);
+    wait_until([&] { return seen && seen->paused; });
+
+    add(connection, request_for(seeder));
+    QEventLoop loop;
+    QTimer::singleShot(1500, &loop, &QEventLoop::quit);
+    loop.exec();
+    CHECK(list(connection)[0].done_bytes == 0);
+
+    settings.schedule[0].pause = false;
+    settings.schedule[0].upload_limit = 5000;
+    change_settings(connection, settings);
+    CHECK(rules_status(connection) == torrent::api::RulesStatus{false, 0, 5000, {}});
+    wait_finished(connection);
+
+    settings.schedule[0].days = {7};
+    CHECK_THROWS(change_settings(connection, settings));
+    settings.schedule.clear();
+    change_settings(connection, settings);
+    CHECK(rules_status(connection).download_limit == 1'000'000);
+}
+
+TEST_CASE("a torrent stops at its own seeding limit, once") {
+    const Seeder seeder(Files{{"file.bin", sample_data(300'000)}});
+    const TestService service;
+    torrent::api::TorrentLimits limits;
+    limits.upload_limit = 9000;
+    limits.seeding = torrent::api::SeedingLimits{{}, 0};
+    QString id;
+    const auto resume = [&](Connection& connection) {
+        connection.wait<Done>(
+            [&](auto reply) { connection.client().resume({id}, &connection.client(), reply); });
+    };
+    {
+        Connection connection(service.options());
+        id = add(connection, request_for(seeder)).id;
+        wait_finished(connection);
+        CHECK(list(connection)[0].state == State::seeding);
+        CHECK(limits_of(connection, id) == torrent::api::TorrentLimits{});
+        CHECK(connection.wait<torrent::api::TorrentLimits>([&](auto reply) {
+            connection.client().set_torrent_limits(id, limits, &connection.client(), reply);
+        }) == limits);
+        wait_until([&] { return list(connection)[0].state == State::paused; });
+        resume(connection);
+        wait_until([&] { return list(connection)[0].state == State::seeding; });
+        TestService::stop(connection.client());
+    }
+    Connection connection(service.options());
+    CHECK(limits_of(connection, id) == limits);
+    // Long enough for the rules to be applied again.
+    QEventLoop loop;
+    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    loop.exec();
+    CHECK(list(connection)[0].state == State::seeding);
+}
+
+TEST_CASE("adds torrents from the watched folder") {
+    const Seeder seeder(Files{{"file.bin", "hello"}});
+    const TempFolder watched;
+    const TestService service;
+    Connection connection(service.options());
+    auto settings = settings_of(connection);
+    settings.watched_folder = "relative";
+    CHECK_THROWS(change_settings(connection, settings));
+    settings.watched_folder = qt(watched.path());
+    change_settings(connection, settings);
+
+    const auto good = watched.path() / "good.torrent";
+    const auto again = watched.path() / "good again.torrent";
+    const auto broken = watched.path() / "broken.torrent";
+    write_file(good, read_file(seeder.torrent_file()));
+    write_file(again, read_file(seeder.torrent_file()));
+    write_file(broken, "nonsense");
+    wait_until([&] {
+        return !std::filesystem::exists(good) && !std::filesystem::exists(again) &&
+               !rules_status(connection).watched_folder_problem.isEmpty();
+    });
+    CHECK(list(connection).size() == 1);
+    CHECK(rules_status(connection).watched_folder_problem.contains("broken.torrent"));
+    CHECK(std::filesystem::exists(watched.path() / "good.torrent.added"));
+    CHECK(std::filesystem::exists(broken));
+
+    std::filesystem::remove(broken);
+    wait_until([&] { return rules_status(connection).watched_folder_problem.isEmpty(); });
+
+    settings.watched_folder = qt(watched.path() / "missing");
+    change_settings(connection, settings);
+    wait_until([&] { return !rules_status(connection).watched_folder_problem.isEmpty(); });
+}

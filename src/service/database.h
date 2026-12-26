@@ -27,6 +27,11 @@ public:
     void store_torrent(const std::string& id, const std::vector<char>& data);
     void remove_torrent(const std::string& id);
 
+    // Text with the rules of one torrent, empty if it has none.
+    [[nodiscard]] std::string rules(const std::string& id) const;
+    // Does nothing if the torrent is not stored.
+    void store_rules(const std::string& id, const std::string& rules);
+
     // The text stored under this name, or an empty text.
     [[nodiscard]] std::string setting(const std::string& name) const;
     void store_setting(const std::string& name, const std::string& value);

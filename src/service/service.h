@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine/engine.h"
+#include "engine/rules.h"
+#include "engine/watched_folder.h"
 #include "protocol/types.h"
 #include "service/database.h"
 
@@ -12,6 +14,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <optional>
 #include <stdexcept>
 
 namespace torrent {
@@ -74,6 +77,19 @@ private:
     [[nodiscard]] QStringList read_ids(const QJsonObject& params) const;
     [[nodiscard]] std::string read_id(const QJsonObject& params) const;
 
+    void load_torrents();
+    void store_rules(const Engine::Id& id);
+    void store_queue();
+    void set_torrent_limits(const Request& request, const QJsonObject& params);
+    [[nodiscard]] api::TorrentLimits torrent_limits(const Engine::Id& id) const;
+    // Takes over the settings that the rules use.
+    void change_rules();
+    // Does what the rules ask for at this moment.
+    void apply_rules();
+    void check_watched_folder();
+    void add_watched(WatchedFolder& watched, const std::filesystem::path& file);
+    void set_rules_status(const api::RulesStatus& status);
+
     void handle_events();
     void got_details(const QString& id);
     void removed(const QString& id, const QString& problem);
@@ -88,6 +104,10 @@ private:
     Database database_;
     api::Settings settings_;
     Engine engine_;
+    RuleRunner rules_{engine_};
+    api::RulesStatus rules_status_;
+    std::optional<WatchedFolder> watched_;
+    QMap<QString, QString> watched_problems_; // by path of the file
     QLocalServer server_;
     QHash<QString, Handler> handlers_;
     QHash<MessageStream*, Client> clients_;
@@ -96,6 +116,7 @@ private:
     QMap<QString, api::Torrent> published_;
     QTimer refresh_timer_;
     QTimer save_timer_;
+    QTimer rules_timer_;
     QTimer stop_timer_;
     bool stopping_ = false;
     bool stopped_ = false;

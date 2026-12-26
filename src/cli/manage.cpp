@@ -1,5 +1,6 @@
 #include "cli/manage.h"
 
+#include "cli/common.h"
 #include "cli/connection.h"
 #include "cli/terminal.h"
 #include "engine/text.h"
@@ -27,23 +28,12 @@ namespace {
 
 using api::Torrent;
 
-// Enough of an id to tell torrents apart.
-constexpr int short_id = 8;
-
-std::string safe(const QString& text) {
-    return printable(text.toStdString());
-}
-
 std::string percent(double progress) {
     return std::to_string(static_cast<int>(progress * 100)) + "%";
 }
 
 std::string speed(int rate) {
     return rate > 0 ? format_bytes(rate) + "/s" : "-";
-}
-
-std::string limit(int rate) {
-    return rate > 0 ? format_bytes(rate) + "/s" : "none";
 }
 
 std::string describe(const Torrent& torrent) {
@@ -64,27 +54,6 @@ std::string describe(const Torrent& torrent) {
         break;
     }
     return "failed";
-}
-
-std::string name_of(const Torrent& torrent) {
-    return torrent.name.isEmpty() ? torrent.id.toStdString() : safe(torrent.name);
-}
-
-void print_json(const QJsonDocument& document) {
-    std::cout << document.toJson(QJsonDocument::Indented).toStdString();
-}
-
-// Columns that line up, apart from the last one.
-void write_row(std::ostream& out, const std::vector<std::string>& cells,
-               const std::vector<int>& widths) {
-    for (std::size_t column = 0; column < cells.size(); ++column) {
-        if (column < widths.size()) {
-            out << std::left << std::setw(widths[column]) << cells[column] << "  ";
-        } else {
-            out << cells[column];
-        }
-    }
-    out << '\n';
 }
 
 const std::vector<int> list_widths{short_id, 12, 5, 10, 12, 12, 5};
@@ -121,36 +90,6 @@ void write_files(std::ostream& out, const QList<api::File>& files, bool with_pro
         cells.push_back(safe(file.path));
         write_row(out, cells, widths);
     }
-}
-
-QList<Torrent> newest_last(QList<Torrent> torrents) {
-    std::sort(torrents.begin(), torrents.end(), [](const Torrent& a, const Torrent& b) {
-        return std::tie(a.added_at, a.id) < std::tie(b.added_at, b.id);
-    });
-    return torrents;
-}
-
-QList<Torrent> list_all(Connection& connection) {
-    return newest_last(connection.wait<QList<Torrent>>(
-        [&](auto reply) { connection.client().list(&connection.client(), reply); }));
-}
-
-Torrent find_one(const QList<Torrent>& torrents, const std::string& text) {
-    const QString start = QString::fromStdString(text).toLower();
-    QList<Torrent> found;
-    for (const Torrent& torrent : torrents) {
-        if (!start.isEmpty() && torrent.id.startsWith(start)) {
-            found.append(torrent);
-        }
-    }
-    if (found.isEmpty()) {
-        throw std::runtime_error("No torrent has the id " + text + ". See \"torrent list\".");
-    }
-    if (found.size() > 1) {
-        throw std::runtime_error("Several torrents have an id that starts with " + text +
-                                 ". Use more of it.");
-    }
-    return found.first();
 }
 
 struct Choice {
@@ -265,6 +204,16 @@ int list(bool json) {
         std::cout << "No torrents yet. Add one with \"torrent add\".\n";
     } else {
         write_list(std::cout, torrents);
+    }
+    if (!json) {
+        const auto status = connection.wait<api::RulesStatus>(
+            [&](auto reply) { connection.client().rules_status(&connection.client(), reply); });
+        if (status.paused) {
+            std::cout << "The schedule has paused all transfers.\n";
+        }
+        if (!status.watched_folder_problem.isEmpty()) {
+            std::cout << "Watched folder: " << safe(status.watched_folder_problem) << '\n';
+        }
     }
     return 0;
 }
@@ -459,6 +408,11 @@ struct SettingsArguments {
     std::string upload_limit;
     std::optional<int> port;
     std::string discovery;
+    std::optional<int> max_downloads;
+    std::optional<int> max_seeds;
+    std::string seed_ratio;
+    std::string seed_time;
+    std::string watched_folder;
     bool json = false;
 };
 
@@ -482,6 +436,22 @@ int settings(const SettingsArguments& arguments) {
     if (!arguments.discovery.empty()) {
         settings.discovery = arguments.discovery == "on";
     }
+    if (arguments.max_downloads) {
+        settings.max_active_downloads = *arguments.max_downloads;
+    }
+    if (arguments.max_seeds) {
+        settings.max_active_seeds = *arguments.max_seeds;
+    }
+    if (!arguments.seed_ratio.empty()) {
+        settings.seeding.ratio = parse_ratio(arguments.seed_ratio);
+    }
+    if (!arguments.seed_time.empty()) {
+        settings.seeding.minutes = parse_minutes(arguments.seed_time);
+    }
+    if (!arguments.watched_folder.empty()) {
+        settings.watched_folder =
+            arguments.watched_folder == "none" ? QString() : full_folder(arguments.watched_folder);
+    }
     if (settings != before) {
         settings = connection.wait<api::Settings>([&](auto reply) {
             connection.client().set_settings(settings, &connection.client(), reply);
@@ -500,6 +470,19 @@ int settings(const SettingsArguments& arguments) {
               {"port", settings.listen_port == 0 ? "any" : std::to_string(settings.listen_port)},
               widths);
     write_row(std::cout, {"discovery", settings.discovery ? "on" : "off"}, widths);
+    const auto count = [](int most) { return most == 0 ? "no limit" : std::to_string(most); };
+    write_row(std::cout, {"max-downloads", count(settings.max_active_downloads)}, widths);
+    write_row(std::cout, {"max-seeds", count(settings.max_active_seeds)}, widths);
+    write_row(std::cout, {"seed-ratio", ratio_limit(settings.seeding.ratio)}, widths);
+    write_row(std::cout, {"seed-time", time_limit(settings.seeding.minutes)}, widths);
+    write_row(std::cout,
+              {"watch-folder", settings.watched_folder.isEmpty()
+                                   ? "none"
+                                   : safe(QDir::toNativeSeparators(settings.watched_folder))},
+              widths);
+    if (!settings.schedule.isEmpty()) {
+        std::cout << "The schedule can replace the speed limits. See \"torrent schedule\".\n";
+    }
     return 0;
 }
 
@@ -669,6 +652,19 @@ void add_manage_commands(CLI::App& app, std::function<int()>& action) {
         to->add_option("--discovery", arguments->discovery,
                        "Whether to find peers without a tracker")
             ->check(CLI::IsMember({"on", "off"}));
+        to->add_option("--max-downloads", arguments->max_downloads,
+                       "How many downloads run at once, or 0 for no limit")
+            ->check(CLI::NonNegativeNumber);
+        to->add_option("--max-seeds", arguments->max_seeds,
+                       "How many finished torrents seed at once, or 0 for no limit")
+            ->check(CLI::NonNegativeNumber);
+        to->add_option(
+            "--seed-ratio", arguments->seed_ratio,
+            "Stop seeding after uploading this many times the size, such as 1.5 or none");
+        to->add_option("--seed-time", arguments->seed_time,
+                       "Stop seeding after this long, such as 90m, 12h, 2d or none");
+        to->add_option("--watch-folder", arguments->watched_folder,
+                       "Add the .torrent files that are put into this folder, or none");
         json_flag(to, arguments->json);
         to->callback(
             [&action, arguments] { action = [arguments] { return settings(*arguments); }; });

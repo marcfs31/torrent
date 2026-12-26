@@ -25,6 +25,10 @@ QJsonObject to_json(const Peer& value);
 QJsonObject to_json(const Preview& value);
 QJsonObject to_json(const AddRequest& value);
 QJsonObject to_json(const Settings& value);
+QJsonObject to_json(const SeedingLimits& value);
+QJsonObject to_json(const ScheduleEntry& value);
+QJsonObject to_json(const TorrentLimits& value);
+QJsonObject to_json(const RulesStatus& value);
 QJsonObject to_json(const ServiceInfo& value);
 QJsonObject to_json(const Error& value);
 
@@ -36,6 +40,10 @@ void from_json(const QJsonObject& json, Peer& value);
 void from_json(const QJsonObject& json, Preview& value);
 void from_json(const QJsonObject& json, AddRequest& value);
 void from_json(const QJsonObject& json, Settings& value);
+void from_json(const QJsonObject& json, SeedingLimits& value);
+void from_json(const QJsonObject& json, ScheduleEntry& value);
+void from_json(const QJsonObject& json, TorrentLimits& value);
+void from_json(const QJsonObject& json, RulesStatus& value);
 void from_json(const QJsonObject& json, ServiceInfo& value);
 void from_json(const QJsonObject& json, Error& value);
 
