@@ -170,9 +170,14 @@ jobs:
           Start-Process $installer -ArgumentList '/S', '/D=C:\torrent-test' -Wait
           $env:QT_PLUGIN_PATH = $null
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          # A new Windows computer does not have Microsoft's C++ runtime, so hide the one here.
+          # The files ending in _clr0400 are part of Windows.
+          Get-ChildItem "$env:SystemRoot\System32\*" -Include vcruntime140*.dll, msvcp140*.dll `
+            -Exclude *_clr0400.dll |
+            Rename-Item -NewName { "$($_.Name).hidden" } -ErrorAction Stop
           foreach ($arguments in @('--version'), @('service', 'start'), @('service', 'stop')) {
             & C:\torrent-test\bin\torrent.exe @arguments
-            if ($LASTEXITCODE -ne 0) { exit 1 }
+            if ($LASTEXITCODE -ne 0) { throw "torrent $arguments failed with $LASTEXITCODE" }
           }
           $app = Start-Process C:\torrent-test\bin\torrent-desktop.exe -ArgumentList '--smoke-test' -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit 1 }

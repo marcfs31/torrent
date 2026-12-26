@@ -10,6 +10,7 @@ This software uses the following components, each under its own license.
 | OpenSSL | Apache-2.0 | https://www.openssl.org |
 | SQLite | Public domain | https://www.sqlite.org |
 | CLI11 | BSD-3-Clause | https://github.com/CLIUtils/CLI11 |
+| Microsoft Visual C++ runtime (Windows only) | Microsoft Visual Studio license terms, distributable code | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist |
 | Catch2 (tests only, not distributed) | BSL-1.0 | https://github.com/catchorg/Catch2 |
 
 ## Qt

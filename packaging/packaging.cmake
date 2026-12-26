@@ -21,6 +21,14 @@ install(TARGETS torrent_cli torrent_service RUNTIME DESTINATION ${bin_dir})
 install(FILES LICENSE THIRD_PARTY_NOTICES.md packaging/licenses/LGPL-3.0-only.txt
               packaging/licenses/GPL-3.0-only.txt
         DESTINATION ${license_dir})
+if(WIN32)
+    # Puts Microsoft's C++ runtime next to the programs, for computers that do not have it.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${bin_dir})
+    include(InstallRequiredSystemLibraries)
+    if(NOT CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+        message(FATAL_ERROR "The C++ runtime to put in the installer was not found.")
+    endif()
+endif()
 if(VCPKG_INSTALLED_DIR)
     # Each library that vcpkg built comes with its own license text.
     install(DIRECTORY ${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/
@@ -54,7 +62,8 @@ qt_deploy_runtime_dependencies(
     EXECUTABLE \"${desktop_path}\"
     ADDITIONAL_EXECUTABLES \"${other_paths}\"
     GENERATE_QT_CONF
-    NO_TRANSLATIONS)
+    NO_TRANSLATIONS
+    NO_COMPILER_RUNTIME)
 ")
         install(SCRIPT ${deploy_script})
     else()
