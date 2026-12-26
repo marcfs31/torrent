@@ -34,13 +34,15 @@ bool create_data_folder(const QString& folder) {
 }
 
 QString socket_name(const QString& data_folder) {
+    // The service and its clients have to agree, however each of them wrote the path.
+    const QString folder = QDir::cleanPath(QDir::fromNativeSeparators(data_folder));
 #ifdef Q_OS_WIN
     // Pipes have no folders. The hash keeps users and data folders apart.
     const QByteArray hash =
-        QCryptographicHash::hash(data_folder.toLower().toUtf8(), QCryptographicHash::Sha256);
+        QCryptographicHash::hash(folder.toLower().toUtf8(), QCryptographicHash::Sha256);
     return "torrent-" + QString::fromLatin1(hash.toHex().left(32));
 #else
-    return data_folder + "/service.sock";
+    return folder + "/service.sock";
 #endif
 }
 
