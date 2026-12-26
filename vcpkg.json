@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "torrent",
-  "version-semver": "0.2.0",
+  "version-semver": "0.3.0",
   "builtin-baseline": "41536654189961b6bf8ff603207f7efc2cf98ca3",
   "dependencies": [
     "cli11",
