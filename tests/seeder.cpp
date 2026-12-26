@@ -1,18 +1,23 @@
 #include "seeder.h"
 
 #include <libtorrent/add_torrent_params.hpp>
+#include <libtorrent/alert_types.hpp>
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/session_params.hpp>
 #include <libtorrent/settings_pack.hpp>
+#include <libtorrent/torrent_handle.hpp>
 #include <libtorrent/torrent_info.hpp>
+#include <libtorrent/torrent_status.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <random>
+#include <thread>
 
 namespace lt = libtorrent;
 namespace fs = std::filesystem;
@@ -56,11 +61,30 @@ std::string sample_data(std::size_t size) {
     return data;
 }
 
+std::string local_address() {
+    std::random_device random;
+    std::uniform_int_distribution<int> port(20'000, 30'000); // below the ports systems hand out
+    return "127.0.0.1:" + std::to_string(port(random));
+}
+
 namespace {
+
+// Why the session could not listen, for the test report.
+std::string listen_errors(lt::session& session) {
+    std::vector<lt::alert*> alerts;
+    session.pop_alerts(&alerts);
+    std::string errors;
+    for (const lt::alert* alert : alerts) {
+        if (lt::alert_cast<lt::listen_failed_alert>(alert) != nullptr) {
+            errors += alert->message() + "\n";
+        }
+    }
+    return errors;
+}
 
 lt::session_params local_only() {
     lt::settings_pack settings;
-    settings.set_str(lt::settings_pack::listen_interfaces, "127.0.0.1:0");
+    settings.set_str(lt::settings_pack::listen_interfaces, local_address());
     settings.set_bool(lt::settings_pack::enable_dht, false);
     settings.set_bool(lt::settings_pack::enable_lsd, false);
     settings.set_bool(lt::settings_pack::enable_upnp, false);
@@ -71,6 +95,10 @@ lt::session_params local_only() {
 } // namespace
 
 Seeder::Seeder(const Files& files, lt::create_flags_t flags) : session_(local_only()) {
+    const bool listening = session_.listen_port() != 0;
+    INFO(listen_errors(session_));
+    REQUIRE(listening);
+
     std::vector<lt::create_file_entry> entries;
     for (const auto& [name, content] : files) {
         const std::string inside = "sample/" + name;
@@ -86,7 +114,15 @@ Seeder::Seeder(const Files& files, lt::create_flags_t flags) : session_(local_on
     params.save_path = utf8(folder_.path());
     params.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
     magnet_ = lt::make_magnet_uri(params);
-    session_.add_torrent(std::move(params));
+    const lt::torrent_handle handle = session_.add_torrent(std::move(params));
+
+    // Until the files are checked, the session turns peers away, and they retry only a minute
+    // later.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (!handle.status().is_seeding) {
+        REQUIRE(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
 }
 
 std::string Seeder::address() const {
