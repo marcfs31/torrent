@@ -1,0 +1,15 @@
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-exception-escape,
+  clang-analyzer-*,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
+  -bugprone-chained-comparison,
+  performance-*,
+  -performance-enum-size,
+  misc-unused-*,
+  modernize-use-override,
+  modernize-use-nullptr
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/(src|tests)/'
