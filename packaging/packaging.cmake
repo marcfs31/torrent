@@ -50,6 +50,12 @@ qt_deploy_runtime_dependencies(
     NO_TRANSLATIONS)
 ")
         install(SCRIPT ${deploy_script})
+        if(UNIX AND NOT APPLE)
+            # Qt's script finds the libraries of the desktop app through its plugins. No plugin
+            # leads to this one, which the service and the command line need.
+            install(FILES $<TARGET_FILE:Qt6::Network> $<TARGET_SONAME_FILE:Qt6::Network>
+                    DESTINATION ${CMAKE_INSTALL_LIBDIR})
+        endif()
     else()
         message(STATUS "Qt ${Qt6_VERSION} cannot be bundled. Packages need Qt 6.5 or later.")
     endif()
