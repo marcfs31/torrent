@@ -174,6 +174,18 @@ TEST_CASE("login item quotes the program, and respects a desktop that turned it 
     file.close();
     CHECK_FALSE(item.is_enabled());
 }
+
+TEST_CASE("login item starts the AppImage instead of the program inside it") {
+    const QString program = QCoreApplication::applicationFilePath();
+    CHECK(program_to_start() == program);
+    qputenv("APPIMAGE", "/apps/torrent.AppImage");
+    qputenv("APPDIR", "/tmp/.mount_other");
+    CHECK(program_to_start() == program);
+    qputenv("APPDIR", QCoreApplication::applicationDirPath().toUtf8());
+    CHECK(program_to_start() == "/apps/torrent.AppImage");
+    qunsetenv("APPIMAGE");
+    qunsetenv("APPDIR");
+}
 #endif
 
 TEST_CASE("window opens the add dialog for one source after the other, once it is connected") {

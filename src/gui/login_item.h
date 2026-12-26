@@ -4,6 +4,10 @@
 
 namespace torrent::gui {
 
+// The file that starts this app. For an AppImage that is the AppImage itself, because the program
+// inside it runs from a folder that is only there meanwhile.
+[[nodiscard]] QString program_to_start();
+
 // The system's note to start this app, without its window, when the user logs in.
 class LoginItem {
 public:
