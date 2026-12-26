@@ -1,6 +1,7 @@
 #include "protocol/json.h"
 #include "seeder.h"
 #include "service/database.h"
+#include "website.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -116,6 +117,44 @@ TEST_CASE("the service starts when the system's OpenSSL settings are for another
     const Output started = cli.run({"service", "start"});
     INFO(started.errors);
     CHECK(started.code == 0);
+}
+
+TEST_CASE("the command line accepts web links") {
+    const std::string content = sample_data(300'000);
+    const Seeder seeder(Files{{"a.bin", content}});
+    const Website site(
+        {{"/a.torrent", {QByteArray::fromStdString(read_file(seeder.torrent_file()))}},
+         {"/moved", {"", "302 Found", QByteArray::fromStdString(seeder.magnet())}}});
+    const CommandLine cli;
+    CHECK(has(cli.run({"inspect", site.link("/a.torrent")}).text, "a.bin"));
+    CHECK(has(cli.run({"add", site.link("/a.torrent"), "--paused"}).text, "Added sample"));
+    const Output missing = cli.run({"add", site.link("/missing")});
+    CHECK(missing.code == 1);
+    CHECK(has(missing.errors, "error 404"));
+
+    for (const char* const path : {"/a.torrent", "/moved"}) {
+        const TempFolder folder;
+        const Output got = cli.run({"get", site.link(path), "--no-discovery", "--peer",
+                                    QString::fromStdString(seeder.address()), "-o",
+                                    QString::fromStdString(utf8(folder.path()))});
+        INFO(got.errors);
+        CHECK(got.code == 0);
+        CHECK((read_file(folder.path() / "sample" / "a.bin") == content));
+    }
+    CHECK(cli.run({"get", site.link("/missing")}).code == 1);
+}
+
+TEST_CASE("completes from the command line") {
+    const Seeder seeder(Files{{"a.bin", "hello"}});
+    const CommandLine cli;
+    CHECK(has(cli.run({"completion", "bash"}).text, "__complete"));
+    CHECK(cli.run({"completion", "other"}).code != 0);
+    CHECK(has(cli.run({"__complete", "=ins"}).text, "inspect"));
+    // Does not start the service.
+    CHECK(cli.run({"__complete", "=", "show"}).text.empty());
+    CHECK(cli.run({"service", "status"}).code == 1);
+    REQUIRE(cli.run({"add", QString::fromStdString(seeder.torrent_file())}).code == 0);
+    CHECK(has(cli.run({"__complete", "=", "show"}).text, "\tsample"));
 }
 
 TEST_CASE("changes settings from the command line") {

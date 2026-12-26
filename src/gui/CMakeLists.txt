@@ -22,7 +22,7 @@ qt_add_library(torrent_gui STATIC
     torrent_model.cpp torrent_model.h
     tray.cpp tray.h
     update_check.cpp update_check.h)
-target_link_libraries(torrent_gui PUBLIC torrent_client Qt6::Widgets PRIVATE torrent_engine)
+target_link_libraries(torrent_gui PUBLIC torrent_client torrent_web Qt6::Widgets PRIVATE torrent_engine)
 
 qt_add_executable(torrent_desktop main.cpp)
 target_link_libraries(torrent_desktop PRIVATE torrent_gui)

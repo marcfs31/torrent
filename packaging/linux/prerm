@@ -3,6 +3,8 @@ set -e
 # A .deb passes a word and an .rpm the number of versions that stay, also during an update.
 if [ "$1" = remove ] || [ "$1" = 0 ]; then
     rm -f /usr/bin/torrent /usr/bin/torrent-desktop /usr/share/applications/torrent-desktop.desktop
+    rm -f /usr/share/bash-completion/completions/torrent /usr/share/zsh/vendor-completions/_torrent \
+        /usr/share/zsh/site-functions/_torrent /usr/share/fish/vendor_completions.d/torrent.fish
     if command -v update-desktop-database > /dev/null; then
         update-desktop-database -q /usr/share/applications || true
     fi

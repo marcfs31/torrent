@@ -42,8 +42,9 @@ public:
     // connection.
     virtual void shut_down() = 0;
 
-    // Looks inside a magnet link or .torrent file. Answers with previewed() or preview_failed(),
-    // which carry the returned number. A magnet link can take minutes, or never answer.
+    // Looks inside a magnet link, web link or .torrent file. Answers with previewed() or
+    // preview_failed(), which carry the returned number. A magnet link can take minutes, or never
+    // answer.
     virtual int preview(const QString& source) = 0;
     virtual void cancel_preview(int request) = 0;
 

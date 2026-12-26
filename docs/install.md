@@ -114,6 +114,9 @@ torrent --version
 Add the `export` line to `~/.bashrc`, or to `~/.zshrc` on macOS, to have the command in every new
 terminal. Keep the unpacked files together, because `torrent` needs the others.
 
+On Linux, web links to `.torrent` files need OpenSSL 3 and the package `ca-certificates`. Most systems
+have both.
+
 On macOS, download the file with `curl -LO` and its address on the releases page. Files from a
 browser get a mark that makes macOS block programs that are not signed.
 

@@ -2,6 +2,14 @@
 set -e
 ln -sf /opt/torrent/bin/torrent /usr/bin/torrent
 ln -sf /opt/torrent/bin/torrent-desktop /usr/bin/torrent-desktop
+zsh_folder=/usr/share/zsh/site-functions
+if [ -e /etc/debian_version ]; then
+    zsh_folder=/usr/share/zsh/vendor-completions
+fi
+mkdir -p /usr/share/bash-completion/completions "$zsh_folder" /usr/share/fish/vendor_completions.d
+ln -sf /opt/torrent/share/bash-completion/completions/torrent /usr/share/bash-completion/completions/torrent
+ln -sf /opt/torrent/share/zsh/site-functions/_torrent "$zsh_folder/_torrent"
+ln -sf /opt/torrent/share/fish/vendor_completions.d/torrent.fish /usr/share/fish/vendor_completions.d/torrent.fish
 mkdir -p /usr/share/applications
 ln -sf /opt/torrent/share/applications/torrent-desktop.desktop /usr/share/applications/torrent-desktop.desktop
 # Makes the system notice that the app opens magnet links and .torrent files.

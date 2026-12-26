@@ -1,3 +1,4 @@
+#include "cli/completion.h"
 #include "cli/get.h"
 #include "cli/manage.h"
 #include "engine/engine.h"
@@ -10,6 +11,7 @@
 #include <exception>
 #include <functional>
 #include <iostream>
+#include <string_view>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -33,7 +35,8 @@ int run(int argc, char** argv) {
     CLI::App* const get_command =
         app.add_subcommand("get", "Download a torrent without the background service, then exit");
     get_command->group("One download");
-    get_command->add_option("source", options.source, "Magnet link or .torrent file")->required();
+    get_command->add_option("source", options.source, "Magnet link, web link or .torrent file")
+        ->required();
     get_command->add_option("-o,--output", options.folder, "Folder to save to")
         ->capture_default_str();
     get_command->add_flag("--verify", options.verify,
@@ -44,6 +47,11 @@ int run(int argc, char** argv) {
                           "Use only trackers and --peer to find peers");
     get_command->callback([&] { action = [&] { return torrent::cli::get(options); }; });
 
+    torrent::cli::add_completion_command(app, action);
+
+    if (argc > 2 && argv[1] == std::string_view(torrent::cli::complete_command)) {
+        return torrent::cli::complete(app, {argv + 2, argv + argc});
+    }
     CLI11_PARSE(app, argc, argv);
     return action();
 }

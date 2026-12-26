@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
     QCommandLineParser parser;
     parser.addHelpOption();
     parser.addVersionOption();
-    parser.addPositionalArgument("torrents", "Magnet links and .torrent files to add.",
+    parser.addPositionalArgument("torrents", "Magnet links, web links and .torrent files to add.",
                                  "[torrents...]");
     const QCommandLineOption hidden("hidden", "Start in the system tray, without the window.");
     parser.addOption(hidden);

@@ -3,6 +3,7 @@
 #include "gui/format.h"
 #include "gui/main_window.h"
 #include "gui/preferences.h"
+#include "web/web_link.h"
 
 #include <QApplication>
 #include <QDeadlineTimer>
@@ -18,7 +19,7 @@ using namespace std::chrono_literals;
 namespace torrent::gui {
 
 QString source_from_argument(const QString& argument) {
-    if (is_magnet(argument)) {
+    if (is_magnet(argument) || is_web_link(argument)) {
         return argument;
     }
     const QUrl url(argument);

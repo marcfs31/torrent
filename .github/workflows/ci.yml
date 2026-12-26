@@ -134,7 +134,18 @@ jobs:
           fi
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent --version
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service start
+          # A web page is not a .torrent file, so this only gets that far if secure links work.
+          for command in inspect get; do
+            answer=$(env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent $command https://github.com 2>&1 || true)
+            echo "$answer"
+            grep -q "does not lead to a .torrent file" <<< "$answer"
+          done
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service stop
+          test "$(env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH bash -c '
+            . /usr/share/bash-completion/completions/torrent
+            COMP_WORDS=(torrent ins); COMP_CWORD=1; _torrent; echo "$COMPREPLY"')" = inspect
+          test -f /usr/share/zsh/vendor-completions/_torrent
+          test -f /usr/share/fish/vendor_completions.d/torrent.fish
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH xvfb-run -a torrent-desktop --smoke-test
           sudo apt-get install -y desktop-file-utils xdg-utils
           desktop-file-validate /opt/torrent/share/applications/torrent-desktop.desktop
@@ -150,12 +161,18 @@ jobs:
               $2 /packages/torrent-*.rpm xorg-x11-server-Xvfb
               torrent --version
               torrent service start
+              torrent inspect https://github.com 2>&1 | grep 'does not lead to a .torrent file'
+              torrent get https://github.com 2>&1 | grep 'does not lead to a .torrent file'
               torrent service stop
+              test -f /usr/share/bash-completion/completions/torrent
+              test -f /usr/share/zsh/site-functions/_torrent
+              test -f /usr/share/fish/vendor_completions.d/torrent.fish
               Xvfb :9 &
               sleep 3
               DISPLAY=:9 torrent-desktop --smoke-test
               $3 torrent
-              test ! -e /usr/bin/torrent
+              test ! -L /usr/bin/torrent
+              test ! -L /usr/share/zsh/site-functions/_torrent
               test ! -e /opt/torrent/bin"
           }
           check fedora:latest 'dnf install -y' 'dnf remove -y'
@@ -176,6 +193,10 @@ jobs:
           mkdir unpacked
           tar -xzf build/packages/torrent-cli-*.tar.gz -C unpacked --strip-components 1
           unpacked/bin/torrent service status
+          # Asks the service that runs from the AppImage.
+          answer=$(unpacked/bin/torrent inspect https://github.com 2>&1 || true)
+          echo "$answer"
+          grep -q "does not lead to a .torrent file" <<< "$answer"
           unpacked/bin/torrent service stop
 
       - name: Check the Linux command line archive
@@ -186,10 +207,13 @@ jobs:
               mkdir /tmp/unpacked
               cd /tmp/unpacked
               command -v tar || microdnf install -y tar
+              if command -v apt-get; then apt-get update; apt-get install -y ca-certificates libssl3; fi
               tar -xzf /packages/torrent-cli-*.tar.gz --strip-components 1
               ln -s /tmp/unpacked/bin/torrent /usr/bin/torrent
               torrent --version
               torrent service start
+              torrent inspect https://github.com 2>&1 | grep "does not lead to a .torrent file"
+              torrent get https://github.com 2>&1 | grep "does not lead to a .torrent file"
               torrent service stop'
           done
 
@@ -201,7 +225,16 @@ jobs:
           ln -s "$app/Contents/Helpers/torrent" /tmp/torrent
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent --version
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service start
+          # A web page is not a .torrent file, so this only gets that far if secure links work.
+          for command in inspect get; do
+            answer=$(env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent $command https://github.com 2>&1 || true)
+            echo "$answer"
+            grep -q "does not lead to a .torrent file" <<< "$answer"
+          done
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service stop
+          # The bash of macOS is much older than the one of Linux.
+          test "$(/bin/bash -c 'eval "$(/tmp/torrent completion bash)"
+            COMP_WORDS=(/tmp/torrent ins); COMP_CWORD=1; _torrent; echo "$COMPREPLY"')" = inspect
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH \
             "$app/Contents/MacOS/Fors Torrent" --smoke-test
           plutil -lint "$app/Contents/Info.plist"
@@ -222,6 +255,11 @@ jobs:
           unset DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH QT_PLUGIN_PATH
           torrent --version
           torrent service start
+          for command in inspect get; do
+            answer=$(torrent $command https://github.com 2>&1 || true)
+            echo "$answer"
+            grep -q "does not lead to a .torrent file" <<< "$answer"
+          done
           torrent service stop
           if otool -L /tmp/unpacked/bin/torrent* | grep Qt | grep -v @; then
             echo "Qt was not bundled" && exit 1
@@ -240,10 +278,23 @@ jobs:
           Get-ChildItem "$env:SystemRoot\System32\*" -Include vcruntime140*.dll, msvcp140*.dll `
             -Exclude *_clr0400.dll |
             Rename-Item -NewName { "$($_.Name).hidden" } -ErrorAction Stop
-          foreach ($arguments in @('--version'), @('service', 'start'), @('service', 'stop')) {
+          foreach ($arguments in @('--version'), @('service', 'start')) {
             & C:\torrent-test\bin\torrent.exe @arguments
             if ($LASTEXITCODE -ne 0) { throw "torrent $arguments failed with $LASTEXITCODE" }
           }
+          # A web page is not a .torrent file, so this only gets that far if secure links work.
+          foreach ($command in 'inspect', 'get') {
+            $answer = & C:\torrent-test\bin\torrent.exe $command https://github.com 2>&1 | Out-String
+            Write-Host $answer
+            if ($answer -notmatch 'does not lead to a .torrent file') { throw "torrent $command failed" }
+          }
+          # Goes the way of the Tab key.
+          $env:PATH += ';C:\torrent-test\bin'
+          torrent completion powershell | Out-String | Invoke-Expression
+          $offers = (TabExpansion2 'torrent ins' 11).CompletionMatches.CompletionText
+          if ($offers -ne 'inspect') { throw "The Tab key offered: $offers" }
+          torrent service stop
+          if ($LASTEXITCODE -ne 0) { throw "torrent service stop failed with $LASTEXITCODE" }
           $app = Start-Process C:\torrent-test\bin\torrent-desktop.exe -ArgumentList '--smoke-test' -PassThru -Wait
           if ($app.ExitCode -ne 0) { exit 1 }
           if ((Get-Item C:\torrent-test\bin\torrent-desktop.exe).VersionInfo.FileDescription -ne 'Fors Torrent') { exit 1 }
@@ -268,10 +319,17 @@ jobs:
           # The step before this one hid the C++ runtime of this computer.
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
           $torrent = (Get-Item C:\unpacked\torrent-cli-*\bin\torrent.exe).FullName
-          foreach ($arguments in @('--version'), @('service', 'start'), @('service', 'stop')) {
+          foreach ($arguments in @('--version'), @('service', 'start')) {
             & $torrent @arguments
             if ($LASTEXITCODE -ne 0) { throw "torrent $arguments failed with $LASTEXITCODE" }
           }
+          foreach ($command in 'inspect', 'get') {
+            $answer = & $torrent $command https://github.com 2>&1 | Out-String
+            Write-Host $answer
+            if ($answer -notmatch 'does not lead to a .torrent file') { throw "torrent $command failed" }
+          }
+          & $torrent service stop
+          if ($LASTEXITCODE -ne 0) { throw "torrent service stop failed with $LASTEXITCODE" }
 
       - name: Keep the package
         if: matrix.package
