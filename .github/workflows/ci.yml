@@ -113,6 +113,13 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      - name: Show reserved ports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          netsh int ipv4 show excludedportrange protocol=udp
+          netsh int ipv4 show dynamicport tcp
+
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4
 

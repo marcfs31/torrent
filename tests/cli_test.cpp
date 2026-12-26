@@ -29,7 +29,7 @@ TEST_CASE("the command line downloads a magnet link and verifies it") {
 
     CHECK(run_cli({"get", "--no-discovery", "--verify", "-o", utf8(folder.path()), "--peer",
                    seeder.address(), seeder.magnet()}));
-    CHECK(read_file(folder.path() / "sample" / "file.bin") == content);
+    CHECK((read_file(folder.path() / "sample" / "file.bin") == content));
 }
 
 TEST_CASE("the command line reports failure") {
