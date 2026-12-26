@@ -26,7 +26,7 @@ public:
     Website& operator=(const Website&) = delete;
 
     [[nodiscard]] QString link(const QString& path) const {
-        return QString("http://127.0.0.1:%1%2").arg(port_).arg(path);
+        return QString("http://127.0.0.1:%1%2").arg(port_.load()).arg(path);
     }
     [[nodiscard]] int requests() const { return requests_; }
 
