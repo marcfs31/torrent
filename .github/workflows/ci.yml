@@ -113,10 +113,6 @@ jobs:
       - name: Build
         run: cmake --build build
 
-      - name: Probe port 0
-        if: runner.os == 'Windows'
-        run: build/tests/engine_tests.exe "[probe]" || build/engine_tests.exe "[probe]" || true
-
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4
 
@@ -132,13 +128,14 @@ jobs:
         if: matrix.package && runner.os == 'Linux'
         run: |
           sudo apt-get install -y ./build/packages/torrent-*.deb
+          ls /opt/torrent/lib
+          if env -u LD_LIBRARY_PATH ldd /opt/torrent/bin/* | grep libQt6 | grep -v /opt/torrent; then
+            echo "Qt was not bundled" && exit 1
+          fi
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent --version
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service start
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH torrent service stop
           env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH xvfb-run -a torrent-desktop --smoke-test
-          if env -u LD_LIBRARY_PATH ldd /opt/torrent/bin/* | grep libQt6 | grep -v /opt/torrent; then
-            echo "Qt was not bundled" && exit 1
-          fi
 
       - name: Check the macOS package
         if: matrix.package && runner.os == 'macOS'

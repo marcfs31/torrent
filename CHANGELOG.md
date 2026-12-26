@@ -2,17 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## [0.3.0] - Unreleased
+## [Unreleased]
 
 ### Added
 
 - The desktop window: a list of torrents, an add dialog where you can choose files, a details view
   and settings. `--demo` opens it with made-up torrents.
-
-## [0.2.0] - Unreleased
-
-### Added
-
 - A background service, `torrent-service`, that downloads while no window or terminal is open. The
   other programs start it when they need it.
 - Torrents come back after a restart or a crash and continue where they were.
@@ -23,7 +18,7 @@ This project follows [Semantic Versioning](https://semver.org).
 
 - On macOS the `torrent` command is now inside Torrent.app, next to the Qt libraries it needs.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-26
 
 ### Added
 
