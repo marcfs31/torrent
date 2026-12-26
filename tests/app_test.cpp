@@ -6,7 +6,7 @@
 #include "gui/notices.h"
 #include "gui/sample_backend.h"
 #include "gui/single_instance.h"
-#include "protocol/location.h"
+#include "offline_settings.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -190,7 +190,7 @@ TEST_CASE("window opens the add dialog for one source after the other, once it i
     CHECK(shown() == magnet);
     CHECK(window.findChildren<AddDialog*>().size() == 1);
     window.findChild<AddDialog*>()->reject();
-    CHECK(wait_for([&] { return shown() == QDir::toNativeSeparators("/second.torrent"); }));
+    CHECK(wait_for([&] { return shown() == "/second.torrent"; }));
 }
 
 TEST_CASE("a second copy hands over to the first") {
@@ -213,6 +213,7 @@ TEST_CASE("a second copy hands over to the first") {
 
 TEST_CASE("quitting from another copy stops the app and the service") {
     Programs programs;
+    store_offline_settings(programs.folder.path(), programs.folder.path());
     CHECK(programs.run({"--quit"}) == 0); // nothing runs yet
     programs.start(programs.app, {"--hidden"});
     REQUIRE(wait_for([&] { return programs.service_runs(); }));
