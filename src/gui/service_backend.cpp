@@ -100,6 +100,10 @@ void ServiceBackend::save_settings(const Settings& settings) {
     });
 }
 
+void ServiceBackend::shut_down() {
+    client_.shut_down(this, [this](const api::Result<api::Done>&) { emit stopped(); });
+}
+
 int ServiceBackend::preview(const QString& source) {
     const int request = next_preview_++;
     const auto id =

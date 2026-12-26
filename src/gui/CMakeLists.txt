@@ -1,5 +1,6 @@
 qt_add_library(torrent_gui STATIC
     add_dialog.cpp add_dialog.h
+    app.cpp app.h
     backend.h
     details_panel.cpp details_panel.h
     file_tree.cpp file_tree.h
@@ -7,14 +8,19 @@ qt_add_library(torrent_gui STATIC
     icons.cpp icons.h
     limit_boxes.cpp limit_boxes.h
     limits_dialog.cpp limits_dialog.h
+    login_item.cpp login_item.h
     main_window.cpp main_window.h
+    notices.cpp notices.h
+    preferences.cpp preferences.h
     progress_delegate.cpp progress_delegate.h
     sample_backend.cpp sample_backend.h
     schedule_editor.cpp schedule_editor.h
     service_backend.cpp service_backend.h
     settings_dialog.cpp settings_dialog.h
+    single_instance.cpp single_instance.h
     theme.cpp theme.h
-    torrent_model.cpp torrent_model.h)
+    torrent_model.cpp torrent_model.h
+    tray.cpp tray.h)
 target_link_libraries(torrent_gui PUBLIC torrent_client Qt6::Widgets PRIVATE torrent_engine)
 
 qt_add_executable(torrent_desktop main.cpp)
@@ -29,6 +35,7 @@ set_target_properties(torrent_desktop PROPERTIES
     OUTPUT_NAME ${desktop_name}
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
+    MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in
     MACOSX_BUNDLE_BUNDLE_NAME "Torrent"
     MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.marcfs31.torrent"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"

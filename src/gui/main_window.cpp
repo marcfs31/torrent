@@ -6,6 +6,7 @@
 #include "gui/format.h"
 #include "gui/icons.h"
 #include "gui/limits_dialog.h"
+#include "gui/preferences.h"
 #include "gui/progress_delegate.h"
 #include "gui/settings_dialog.h"
 #include "gui/theme.h"
@@ -116,11 +117,7 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
     empty_text_->setAlignment(Qt::AlignCenter);
     empty_text_->setTextFormat(Qt::PlainText);
     connect(empty_add_, &QPushButton::clicked, add_, &QAction::trigger);
-    connect(retry_, &QPushButton::clicked, this, [this] {
-        problem_.clear();
-        update_page();
-        backend_.start();
-    });
+    connect(retry_, &QPushButton::clicked, this, &MainWindow::retry);
     empty_layout->addStretch();
     empty_layout->addWidget(empty_title_);
     empty_layout->addWidget(empty_text_);
@@ -160,14 +157,9 @@ MainWindow::MainWindow(Backend& backend, QWidget* parent)
         problem_ = problem;
         update_page();
         update_actions();
+        open_next_source();
     });
-    connect(&backend_, &Backend::failed, this, [this](const QString& message) {
-        auto* const box = new QMessageBox(QMessageBox::Warning, tr("Torrent"),
-                                          display_text(message), QMessageBox::Ok, this);
-        box->setTextFormat(Qt::PlainText);
-        box->setAttribute(Qt::WA_DeleteOnClose);
-        box->open();
-    });
+    connect(&backend_, &Backend::failed, this, &MainWindow::show_problem);
     show_torrents({});
     show_rules_status(backend_.rules_status());
     update_actions();
@@ -216,7 +208,8 @@ void MainWindow::create_actions() {
     file->addSeparator();
     file->addAction(settings_);
     file->addSeparator();
-    QAction* const quit = file->addAction(tr("&Quit"), this, &QWidget::close);
+    QAction* const quit = file->addAction(tr("&Quit"));
+    connect(quit, &QAction::triggered, qApp, &QCoreApplication::quit);
     quit->setShortcut(QKeySequence::Quit);
     quit->setMenuRole(QAction::QuitRole);
 
@@ -319,6 +312,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     settings.setValue("window/stack", stack_->saveState());
     settings.setValue("window/columns", list_->header()->saveState());
     QMainWindow::closeEvent(event);
+    emit closed();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -330,7 +324,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
 void MainWindow::dropEvent(QDropEvent* event) {
     event->acceptProposedAction();
     for (const QString& source : sources_in(*event->mimeData())) {
-        open_add_dialog(source);
+        open_source(source);
     }
 }
 
@@ -420,6 +414,9 @@ void MainWindow::update_actions() {
 }
 
 void MainWindow::add_from_clipboard() {
+    if (adding_) { // the tray menu still works while a dialog is open
+        return;
+    }
     const QString text = QGuiApplication::clipboard()->text().trimmed();
     open_add_dialog(is_magnet(text) ? text : QString());
 }
@@ -428,7 +425,51 @@ void MainWindow::open_add_dialog(const QString& source) {
     auto* const dialog = new AddDialog(backend_, source, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, this, [this, dialog] { backend_.add(dialog->request()); });
+    // Queued, so that the next one opens after this one is gone.
+    connect(
+        dialog, &QDialog::finished, this,
+        [this] {
+            adding_.clear();
+            open_next_source();
+        },
+        Qt::QueuedConnection);
+    adding_ = dialog;
     dialog->open();
+}
+
+void MainWindow::open_source(const QString& source) {
+    sources_ << source;
+    if (!backend_.is_connected() && !problem_.isEmpty()) {
+        retry();
+    }
+    open_next_source();
+}
+
+void MainWindow::open_next_source() {
+    if (backend_.is_connected() && !adding_ && !sources_.isEmpty()) {
+        open_add_dialog(sources_.takeFirst());
+    }
+}
+
+void MainWindow::show_problem(const QString& message) {
+    auto* const box = new QMessageBox(QMessageBox::Warning, tr("Torrent"), display_text(message),
+                                      QMessageBox::Ok, this);
+    box->setTextFormat(Qt::PlainText);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
+}
+
+void MainWindow::retry() {
+    problem_.clear();
+    update_page();
+    backend_.start();
+}
+
+void MainWindow::bring_to_front() {
+    setWindowState(windowState() & ~Qt::WindowMinimized);
+    show();
+    raise();
+    activateWindow();
 }
 
 void MainWindow::remove_selected() {
@@ -504,16 +545,16 @@ void MainWindow::open_folder() {
 }
 
 void MainWindow::edit_settings() {
-    auto* const dialog = new SettingsDialog(backend_.settings(), saved_theme(), this);
+    auto* const dialog = new SettingsDialog(backend_.settings(), load_preferences(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, this, [this, dialog] {
         if (dialog->settings() != backend_.settings()) {
             backend_.save_settings(dialog->settings());
         }
-        if (dialog->theme() != saved_theme()) {
-            save_theme(dialog->theme());
-            apply_theme(dialog->theme());
+        if (!save_preferences(dialog->preferences())) {
+            show_problem(tr("Could not change whether Torrent starts at login."));
         }
+        apply_theme(dialog->preferences().theme);
     });
     dialog->open();
 }

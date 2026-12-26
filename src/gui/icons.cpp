@@ -86,10 +86,54 @@ private:
     Icon kind_;
 };
 
+// An arrow into a tray.
+void draw_download(QPainter& painter, const QColor& color) {
+    painter.setPen(QPen(color, 2.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawLine(QPointF(12, 5.5), QPointF(12, 14));
+    painter.drawPolyline(QPolygonF({{8, 10.5}, {12, 14.5}, {16, 10.5}}));
+    painter.drawLine(QPointF(7, 18.5), QPointF(17, 18.5));
+}
+
+// Has fixed sizes, because system trays ask which ones there are.
+template <class Draw> QIcon drawn_icon(Draw draw) {
+    QIcon icon;
+    for (const int size : {16, 22, 24, 32, 44, 48, 64, 128, 256}) {
+        QPixmap pixmap(size, size);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.scale(size / 24.0, size / 24.0);
+        draw(painter);
+        painter.end();
+        icon.addPixmap(pixmap);
+    }
+    return icon;
+}
+
 } // namespace
 
 QIcon icon(Icon kind) {
     return QIcon(new ShapeEngine(kind));
+}
+
+QIcon app_icon() {
+    return drawn_icon([](QPainter& painter) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(0x25, 0x63, 0xeb));
+        painter.drawRoundedRect(QRectF(1, 1, 22, 22), 5, 5);
+        draw_download(painter, Qt::white);
+    });
+}
+
+QIcon tray_icon() {
+#ifdef Q_OS_MACOS
+    QIcon shape = drawn_icon([](QPainter& painter) { draw_download(painter, Qt::black); });
+    shape.setIsMask(true);
+    return shape;
+#else
+    return app_icon();
+#endif
 }
 
 } // namespace torrent::gui

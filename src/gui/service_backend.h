@@ -20,6 +20,7 @@ public:
     [[nodiscard]] bool is_connected() const override { return ready_; }
     [[nodiscard]] Settings settings() const override { return settings_; }
     void save_settings(const Settings& settings) override;
+    void shut_down() override;
     int preview(const QString& source) override;
     void cancel_preview(int request) override;
     void add(const AddRequest& request) override;

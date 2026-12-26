@@ -4,6 +4,7 @@
 #include "gui/torrent_model.h"
 
 #include <QMainWindow>
+#include <QPointer>
 
 class QAction;
 class QLabel;
@@ -16,6 +17,7 @@ class QTreeView;
 
 namespace torrent::gui {
 
+class AddDialog;
 class DetailsPanel;
 
 class MainWindow : public QMainWindow {
@@ -26,6 +28,15 @@ public:
 
     // Opens the add dialog. The source can be empty.
     void open_add_dialog(const QString& source);
+    // Opens it for a magnet link or .torrent file, once there is a connection and the dialog
+    // before it is closed.
+    void open_source(const QString& source);
+    void add_from_clipboard();
+    // Shows the window if it was closed or minimized.
+    void bring_to_front();
+
+signals:
+    void closed();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -40,7 +51,9 @@ private:
     void selection_changed();
     void update_page();
     void update_actions();
-    void add_from_clipboard();
+    void show_problem(const QString& message);
+    void retry();
+    void open_next_source();
     void remove_selected();
     // Moves the selected download. The place is limited to the length of the queue.
     void move_selected(int position);
@@ -75,6 +88,8 @@ private:
     QMenu* queue_ = nullptr;
     QAction* limits_ = nullptr;
     QAction* settings_ = nullptr;
+    QStringList sources_; // waiting for open_next_source()
+    QPointer<AddDialog> adding_;
     QString limits_wanted_; // the torrent whose limits should open once they arrive
     QString watched_;
     QString problem_; // why there is no connection

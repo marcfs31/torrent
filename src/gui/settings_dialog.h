@@ -1,7 +1,7 @@
 #pragma once
 
 #include "gui/backend.h"
-#include "gui/theme.h"
+#include "gui/preferences.h"
 
 #include <QDialog>
 
@@ -20,10 +20,11 @@ class SettingsDialog : public QDialog {
     Q_OBJECT
 
 public:
-    SettingsDialog(const Settings& settings, Theme theme, QWidget* parent = nullptr);
+    SettingsDialog(const Settings& settings, const Preferences& preferences,
+                   QWidget* parent = nullptr);
 
     [[nodiscard]] Settings settings() const;
-    [[nodiscard]] Theme theme() const;
+    [[nodiscard]] Preferences preferences() const;
 
 private:
     Settings before_;
@@ -38,6 +39,9 @@ private:
     QSpinBox* port_;
     QCheckBox* discovery_;
     QComboBox* theme_;
+    QCheckBox* start_at_login_;
+    QCheckBox* keep_in_tray_;
+    QCheckBox* notify_;
 };
 
 } // namespace torrent::gui

@@ -38,6 +38,10 @@ public:
     [[nodiscard]] virtual Settings settings() const = 0;
     virtual void save_settings(const Settings& settings) = 0;
 
+    // Saves everything and stops the downloads. Answers with stopped(), also when there is no
+    // connection.
+    virtual void shut_down() = 0;
+
     // Looks inside a magnet link or .torrent file. Answers with previewed() or preview_failed(),
     // which carry the returned number. A magnet link can take minutes, or never answer.
     virtual int preview(const QString& source) = 0;
@@ -71,6 +75,7 @@ signals:
     void rules_status_changed(const torrent::api::RulesStatus& status);
     void previewed(int request, const torrent::api::Preview& preview);
     void preview_failed(int request, const QString& message);
+    void stopped();
     // An action could not be done.
     void failed(const QString& message);
 };
