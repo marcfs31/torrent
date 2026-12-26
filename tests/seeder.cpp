@@ -128,3 +128,25 @@ Seeder::Seeder(const Files& files, lt::create_flags_t flags) : session_(local_on
 std::string Seeder::address() const {
     return "127.0.0.1:" + std::to_string(session_.listen_port());
 }
+
+TEST_CASE("port 0 probe", "[.][probe]") {
+    for (int i = 0; i < 8; ++i) {
+        lt::settings_pack settings;
+        settings.set_str(lt::settings_pack::listen_interfaces, "127.0.0.1:0");
+        settings.set_int(lt::settings_pack::alert_mask, lt::alert_category::all);
+        lt::session session{lt::session_params(settings)};
+        const int port = session.listen_port();
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+        std::vector<lt::alert*> alerts;
+        session.pop_alerts(&alerts);
+        std::string log;
+        for (const lt::alert* alert : alerts) {
+            const std::string message = alert->message();
+            if (message.find("isten") != std::string::npos ||
+                message.find("bind") != std::string::npos) {
+                log += message + "\n";
+            }
+        }
+        WARN("port " << port << ", later " << session.listen_port() << "\n" << log);
+    }
+}
