@@ -185,7 +185,7 @@ jobs:
             docker run --rm -e LC_ALL=C.UTF-8 -v "$PWD/build/packages:/packages:ro" "$image" sh -exc '
               mkdir /tmp/unpacked
               cd /tmp/unpacked
-              command -v gzip || microdnf install -y tar gzip
+              command -v tar || microdnf install -y tar
               tar -xzf /packages/torrent-cli-*.tar.gz --strip-components 1
               ln -s /tmp/unpacked/bin/torrent /usr/bin/torrent
               torrent --version
