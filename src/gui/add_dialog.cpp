@@ -2,6 +2,7 @@
 
 #include "gui/file_tree.h"
 #include "gui/format.h"
+#include "gui/problem_text.h"
 #include "web/web_link.h"
 
 #include <QCheckBox>
@@ -139,7 +140,7 @@ AddDialog::AddDialog(Backend& backend, const QString& source, QWidget* parent)
     connect(&backend_, &Backend::preview_failed, this, [this](int request, const QString& message) {
         if (request == preview_) {
             preview_ = 0;
-            show_message(message);
+            show_message(problem_text(message));
             update_buttons();
         }
     });

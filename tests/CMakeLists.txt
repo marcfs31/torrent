@@ -20,7 +20,7 @@ add_dependencies(service_tests torrent_cli torrent_service)
 catch_discover_tests(service_tests PROPERTIES TIMEOUT 120)
 
 if(TORRENT_BUILD_GUI)
-    add_executable(gui_tests app_test.cpp gui_test.cpp update_test.cpp window_download_test.cpp
+    add_executable(gui_tests app_test.cpp gui_test.cpp language_test.cpp update_test.cpp window_download_test.cpp
                    offline_settings.h seeder.cpp seeder.h)
     target_link_libraries(gui_tests PRIVATE torrent_gui torrent_service_core
                           LibtorrentRasterbar::torrent-rasterbar Catch2::Catch2)
@@ -29,6 +29,12 @@ if(TORRENT_BUILD_GUI)
         TORRENT_SERVICE_PROGRAM="$<TARGET_FILE:torrent_service>")
     add_dependencies(gui_tests torrent_desktop torrent_service)
     catch_discover_tests(gui_tests PROPERTIES TIMEOUT 120)
+
+    add_test(NAME "every text is translated"
+        COMMAND ${CMAKE_COMMAND} -D LUPDATE=$<TARGET_FILE:Qt6::lupdate>
+                -D SOURCE_DIR=${PROJECT_SOURCE_DIR} -D WORK_DIR=${CMAKE_CURRENT_BINARY_DIR}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check_translations.cmake)
+    set_tests_properties("every text is translated" PROPERTIES TIMEOUT 60)
 
     add_test(NAME "desktop app opens its window" COMMAND torrent_desktop --smoke-test)
     set_tests_properties("desktop app opens its window" PROPERTIES TIMEOUT 60)

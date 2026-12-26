@@ -1,6 +1,7 @@
 #include "gui/file_tree.h"
 
 #include "gui/format.h"
+#include "gui/language.h"
 #include "gui/progress_delegate.h"
 
 #include <QHash>
@@ -29,13 +30,17 @@ struct Totals {
 } // namespace
 
 FileTree::FileTree(Mode mode, QWidget* parent) : QTreeWidget(parent), mode_(mode) {
-    QStringList headers = {tr("Name"), tr("Size")};
+    keep_translated(*this, [this] {
+        QStringList headers = {tr("Name"), tr("Size")};
+        if (mode_ == Mode::follow) {
+            headers << tr("Progress");
+        }
+        setHeaderLabels(headers);
+    });
     if (mode == Mode::follow) {
-        headers << tr("Progress");
         setItemDelegateForColumn(progress_column,
                                  new ProgressDelegate(progress_role, failed_role, this));
     }
-    setHeaderLabels(headers);
     setUniformRowHeights(true);
     header()->setStretchLastSection(false);
     header()->setSectionResizeMode(name_column, QHeaderView::Stretch);

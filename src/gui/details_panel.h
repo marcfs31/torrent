@@ -29,7 +29,7 @@ signals:
     void wanted_changed(const QString& id, const QList<int>& files);
 
 private:
-    QLabel* add_field(QGridLayout& grid, int row, int column, const QString& label);
+    QLabel* add_field(QGridLayout& grid, int row, int column, const char* label);
     void show_peers(const QList<Peer>& peers);
 
     QString id_;

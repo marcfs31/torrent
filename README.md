@@ -49,7 +49,8 @@ folder. They land in `packages` there. On Linux this also needs `patchelf`, `rpm
 - `src/client`: the connection to the service that the clients share
 - `src/web`: downloads the `.torrent` file behind a web link
 - `src/cli`: the `torrent` command
-- `src/gui`: the desktop app
+- `src/gui`: the desktop app. After changing its texts, build the `update_translations` target and
+  fill in the new ones in `translations`. A test finds the missing ones.
 - `packaging`: installers, license texts and shell completions
 - `docs`: the guides, and [the messages](docs/protocol.md) between the service and its clients
 

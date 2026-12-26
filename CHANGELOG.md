@@ -2,6 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.11.0] - 2026-12-26
+
+### Added
+
+- The desktop app in Spanish and Catalan. It follows the language of your system, and the settings
+  have a choice that applies right away. Notifications and the messages of the background service
+  are translated too. The `torrent` command stays in English.
+
 ## [0.10.0] - 2026-12-26
 
 ### Added

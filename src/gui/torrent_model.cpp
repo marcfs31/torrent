@@ -1,6 +1,7 @@
 #include "gui/torrent_model.h"
 
 #include "gui/format.h"
+#include "gui/problem_text.h"
 
 #include <QHash>
 #include <QLocale>
@@ -133,7 +134,7 @@ QVariant TorrentModel::data(const QModelIndex& index, int role) const {
             return display_text(torrent.name).toHtmlEscaped();
         }
         if (column == state && !torrent.error.isEmpty()) {
-            return display_text(torrent.error).toHtmlEscaped();
+            return problem_text(torrent.error).toHtmlEscaped();
         }
         return {};
     case Qt::TextAlignmentRole: {
