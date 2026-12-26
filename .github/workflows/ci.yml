@@ -64,8 +64,11 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
+          # No released aqtinstall finds Qt 6.11 and later for Windows yet.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
 
       - name: Get vcpkg
+        id: vcpkg
         run: |
           baseline=$(python3 -c "import json; print(json.load(open('vcpkg.json'))['builtin-baseline'])" 2>/dev/null \
             || python -c "import json; print(json.load(open('vcpkg.json'))['builtin-baseline'])")
@@ -79,8 +82,8 @@ jobs:
           fi
           mkdir -p vcpkg-cache
 
-      - name: Cache compiled libraries
-        uses: actions/cache@v6
+      - name: Restore compiled libraries
+        uses: actions/cache/restore@v6
         with:
           path: vcpkg-cache
           key: vcpkg-${{ matrix.os }}-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
@@ -97,6 +100,14 @@ jobs:
           -DTORRENT_BUILD_TESTS=ON
           -DTORRENT_WERROR=ON
           -DTORRENT_SANITIZE=${{ matrix.checks && 'ON' || 'OFF' }}
+
+      # Saved even when a later step fails, because these take the longest to build.
+      - name: Save compiled libraries
+        if: always() && steps.vcpkg.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ matrix.os }}-${{ matrix.triplet }}-${{ hashFiles('vcpkg.json') }}-${{ github.run_id }}
 
       - name: Build
         run: cmake --build build
