@@ -37,7 +37,7 @@ struct Torrent {
     qint64 done_bytes = 0; // of the wanted files
     qint64 total_bytes = 0;
     qint64 uploaded_bytes = 0; // since it was added
-    double ratio = 0;          // uploaded compared to downloaded
+    double ratio = 0;          // uploaded_bytes / done_bytes, or 0
     int download_rate = 0;     // bytes per second
     int upload_rate = 0;
     int peers = 0;
@@ -48,8 +48,8 @@ struct Torrent {
 };
 
 struct File {
-    int index = 0;
-    QString path; // relative to the torrent's folder, with / between folders
+    int index = 0; // can skip numbers
+    QString path;  // relative to the torrent's folder, with / between folders
     qint64 size = 0;
     qint64 done_bytes = 0;
     bool wanted = true;
@@ -81,7 +81,7 @@ struct Preview {
 struct AddRequest {
     QString source;                         // magnet link, or full path of a .torrent file
     QString folder;                         // full path, or empty for the default folder
-    std::optional<QList<int>> wanted_files; // indexes from the preview, every file if not set
+    std::optional<QList<int>> wanted_files; // File::index from a preview, or every file
     bool paused = false;
     QStringList peers; // extra peers to try, as address:port
 

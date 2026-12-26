@@ -136,7 +136,7 @@ void read(const QJsonObject& json, const char* key, QStringList& value) {
     }
     value.clear();
     const QJsonArray array = field.toArray();
-    for (const QJsonValue& item : array) {
+    for (const QJsonValue item : array) {
         if (!item.isString()) {
             wrong_type(key, "a list of text");
         }
@@ -154,7 +154,7 @@ void read(const QJsonObject& json, const char* key, QList<int>& value) {
     }
     value.clear();
     const QJsonArray array = field.toArray();
-    for (const QJsonValue& item : array) {
+    for (const QJsonValue item : array) {
         value.append(static_cast<int>(whole_number(item, key, std::numeric_limits<int>::min(),
                                                    std::numeric_limits<int>::max())));
     }

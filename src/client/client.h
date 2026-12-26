@@ -39,7 +39,7 @@ public:
 
     struct Options {
         bool start_service = true; // start the service if it is not running
-        QString data_folder;       // empty for the usual one
+        QString data_folder = {};  // empty for the usual one
     };
 
     explicit Client(QObject* parent = nullptr);
