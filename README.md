@@ -51,6 +51,7 @@ folder. It lands in `packages` there.
 
 ## License
 
-Copyright (c) 2026 Marc Fors. All rights reserved. You can read the code here, but you may not
-use, copy or distribute it without permission. See [LICENSE](LICENSE) and
+Copyright (c) 2026 Marc Fors. All rights reserved. You may install and use the official
+releases for personal use. You can read the code here, but you may not use, copy or distribute it
+without permission. See [LICENSE](LICENSE) and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

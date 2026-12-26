@@ -2,6 +2,7 @@
 
 Download the file for your computer from the
 [releases page](https://github.com/marcfs31/torrent/releases).
+You may use it for personal use, as the [license](../LICENSE) says.
 
 | System | Needs | File ends in |
 | --- | --- | --- |
