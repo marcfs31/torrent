@@ -19,7 +19,7 @@ using Ids = std::vector<Engine::Id>;
 
 namespace {
 
-const torrent::EngineOptions local{.listen = "127.0.0.1:0", .discovery = false};
+const torrent::EngineOptions local{.listen = local_address(), .discovery = false};
 constexpr LocalTime monday_noon{0, 12 * 60};
 constexpr LocalTime tuesday_noon{1, 12 * 60};
 
