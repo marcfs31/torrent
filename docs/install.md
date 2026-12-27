@@ -18,21 +18,17 @@ On Linux you need a 64-bit Intel or AMD processor.
 To use only the command line, for example on a server, there is a [smaller
 download](#only-the-command-line).
 
-The installers are not signed, so macOS and Windows cannot tell who made them and warn you.
+The Windows installer is not signed, so Windows cannot tell who made it and warns you.
 Only continue if the file came from the releases page. You can also
 [check the file](#check-the-file) first.
 
 ## macOS
 
 1. Open the `.dmg` file and drag Fors Torrent to the Applications folder.
-2. Open Fors Torrent. macOS says that it cannot check the app, so close that message.
-3. Choose Apple menu > System Settings, then click Privacy & Security in the sidebar.
-4. Scroll down to Security and click Open Anyway next to the message about Fors Torrent. The button
-   is there for about an hour after you tried to open the app.
-5. Confirm with your password.
+2. Open Fors Torrent. macOS says that the app comes from the internet, so click Open.
 
-You only do this once for each version. Apple describes the same steps in
-[Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/mh40616/mac).
+The app is signed by Marc Fors, and Apple has checked it for malicious software. Versions before
+0.12.0 are not signed, so macOS warns about them.
 
 To use the `torrent` command in a terminal, link it once:
 
@@ -117,8 +113,7 @@ terminal. Keep the unpacked files together, because `torrent` needs the others.
 On Linux, web links to `.torrent` files need OpenSSL 3 and the package `ca-certificates`. Most systems
 have both.
 
-On macOS, download the file with `curl -LO` and its address on the releases page. Files from a
-browser get a mark that makes macOS block programs that are not signed.
+On macOS, the first start needs an internet connection, because macOS asks Apple about the programs.
 
 On Windows, unpack the `.zip` file and add its `bin` folder to your path, as [above](#windows).
 
