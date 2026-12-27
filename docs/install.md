@@ -18,7 +18,7 @@ On Linux you need a 64-bit Intel or AMD processor.
 To use only the command line, for example on a server, there is a [smaller
 download](#only-the-command-line).
 
-The installers are not signed yet, so macOS and Windows cannot tell who made them and warn you.
+The installers are not signed, so macOS and Windows cannot tell who made them and warn you.
 Only continue if the file came from the releases page. You can also
 [check the file](#check-the-file) first.
 
@@ -49,8 +49,8 @@ sudo ln -sf "/Applications/Fors Torrent.app/Contents/Helpers/torrent" /usr/local
 
 If Smart App Control is on, Windows 11 blocks unsigned apps and has [no exception for a single
 app](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003).
-Turning it off lowers the protection of the whole computer, so waiting for a signed version is the
-safer choice.
+Turning it off lowers the protection of the whole computer. The safer choice is to leave it on and
+use Fors Torrent on another computer.
 
 The installer does not add the `torrent` command to your path. To use it in the PowerShell window
 that is open:
