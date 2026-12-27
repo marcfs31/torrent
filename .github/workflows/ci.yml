@@ -57,7 +57,19 @@ jobs:
 
       - name: Set up the Microsoft compiler
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $studio = & "$installer\vswhere.exe" -latest -property installationPath
+          $variables = cmd /c "call `"$studio\VC\Auxiliary\Build\vcvars64.bat`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw 'The compiler could not be set up.' }
+          # Hands what the script changed to the next steps.
+          foreach ($variable in $variables) {
+            $name, $value = $variable -split '=', 2
+            if ([Environment]::GetEnvironmentVariable($name) -cne $value) {
+              "$name=$value" >> $env:GITHUB_ENV
+            }
+          }
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4.5.0
