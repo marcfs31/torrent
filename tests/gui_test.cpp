@@ -9,6 +9,7 @@
 #include "gui/schedule_editor.h"
 #include "gui/service_backend.h"
 #include "gui/settings_dialog.h"
+#include "gui/theme.h"
 #include "gui/torrent_model.h"
 #include "protocol/json.h"
 #include "protocol/location.h"
@@ -32,12 +33,14 @@
 #include <QRadioButton>
 #include <QSettings>
 #include <QSpinBox>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTimeEdit>
 #include <QTreeView>
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 
 using namespace torrent::gui;
@@ -555,3 +558,67 @@ TEST_CASE("window follows the background service") {
         CHECK(wait_for([&] { return list->model()->rowCount() == 1; }));
     }
 }
+
+namespace {
+
+// How far apart two colors are, from 1 to 21, as the web accessibility guidelines count it.
+double contrast(const QColor& first, const QColor& second) {
+    const auto light = [](const QColor& color) {
+        const auto part = [](double value) {
+            return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * part(color.redF()) + 0.7152 * part(color.greenF()) +
+               0.0722 * part(color.blueF()) + 0.05;
+    };
+    const auto [low, high] = std::minmax({light(first), light(second)});
+    return high / low;
+}
+
+void check_dark_colors(const QPalette& general, const QPalette& fields) {
+    const QColor group_box(0x3F, 0x3F, 0x3F); // the lightest place that has a help text
+    CHECK(contrast(general.color(QPalette::PlaceholderText), group_box) >= 4.5);
+    CHECK(contrast(fields.color(QPalette::PlaceholderText), fields.color(QPalette::Base)) >= 4.5);
+    for (const auto group : {QPalette::Active, QPalette::Inactive}) {
+        CHECK(contrast(general.color(group, QPalette::WindowText), group_box) >= 7);
+        CHECK(contrast(general.color(group, QPalette::Text),
+                       general.color(group, QPalette::Base)) >= 7);
+        CHECK(contrast(fields.color(group, QPalette::Text), fields.color(group, QPalette::Base)) >=
+              7);
+        CHECK(contrast(general.color(group, QPalette::Highlight),
+                       general.color(group, QPalette::Base)) >= 1.5);
+    }
+    CHECK(contrast(general.color(QPalette::Disabled, QPalette::WindowText),
+                   general.color(QPalette::Window)) >= 3);
+}
+
+} // namespace
+
+TEST_CASE("The dark colors for macOS are easy to read") {
+    QPalette system;
+    system.setColor(QPalette::Active, QPalette::Highlight, QColor(0x00, 0x59, 0xD1));
+    const DarkColors colors = dark_colors(system);
+    check_dark_colors(colors.general, colors.fields);
+}
+
+#ifdef Q_OS_MACOS
+TEST_CASE("The theme changes the colors on macOS, and back") {
+    // macOS changes the theme a moment after it is asked to.
+    const auto change_to = [](Theme theme, Qt::ColorScheme scheme) {
+        apply_theme(theme);
+        REQUIRE(wait_for([&] { return QGuiApplication::styleHints()->colorScheme() == scheme; }));
+    };
+    change_to(Theme::light, Qt::ColorScheme::Light);
+    const QPalette light = QApplication::palette();
+    const QPalette light_list = QApplication::palette("QAbstractItemView");
+    CHECK(light.color(QPalette::Window).lightness() > 200);
+
+    change_to(Theme::dark, Qt::ColorScheme::Dark);
+    check_dark_colors(QApplication::palette(), QApplication::palette("QLineEdit"));
+    CHECK(QApplication::palette("QAbstractSpinBox") == QApplication::palette("QLineEdit"));
+
+    change_to(Theme::light, Qt::ColorScheme::Light);
+    CHECK(QApplication::palette() == light);
+    CHECK(QApplication::palette("QAbstractItemView") == light_list);
+    apply_theme(Theme::system);
+}
+#endif

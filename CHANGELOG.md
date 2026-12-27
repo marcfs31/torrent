@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.12.1] - 2026-12-27
+
+### Fixed
+
+- Dark mode on macOS. Help texts, text fields, the search field and unavailable buttons are easy to
+  read, lists are no longer nearly black, and the selected filter stands out.
+
 ## [0.12.0] - 2026-12-27
 
 ### Changed
