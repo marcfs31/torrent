@@ -601,7 +601,8 @@ TEST_CASE("The dark colors for macOS are easy to read") {
 }
 
 #ifdef Q_OS_MACOS
-TEST_CASE("The theme changes the colors on macOS, and back") {
+// Hidden, because it needs the real windows of macOS. CMakeLists.txt runs it with those.
+TEST_CASE("The theme changes the colors on macOS, and back", "[.macos]") {
     // macOS changes the theme a moment after it is asked to.
     const auto change_to = [](Theme theme, Qt::ColorScheme scheme) {
         apply_theme(theme);

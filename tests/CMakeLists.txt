@@ -30,6 +30,13 @@ if(TORRENT_BUILD_GUI)
     add_dependencies(gui_tests torrent_desktop torrent_service)
     catch_discover_tests(gui_tests PROPERTIES TIMEOUT 120)
 
+    if(APPLE)
+        # The other tests run without windows, where there is no light or dark theme.
+        add_test(NAME "The theme changes the colors on macOS, and back" COMMAND gui_tests "[macos]")
+        set_tests_properties("The theme changes the colors on macOS, and back" PROPERTIES
+            ENVIRONMENT QT_QPA_PLATFORM=cocoa TIMEOUT 60)
+    endif()
+
     add_test(NAME "every text is translated"
         COMMAND ${CMAKE_COMMAND} -D LUPDATE=$<TARGET_FILE:Qt6::lupdate>
                 -D SOURCE_DIR=${PROJECT_SOURCE_DIR} -D WORK_DIR=${CMAKE_CURRENT_BINARY_DIR}
