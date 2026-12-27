@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## [0.12.0] - 2026-12-27
+
+### Changed
+
+- The macOS downloads are signed and checked by Apple, so macOS opens them without a detour through
+  the system settings. The Windows installer is still not signed.
+
 ## [0.11.0] - 2026-12-26
 
 ### Added

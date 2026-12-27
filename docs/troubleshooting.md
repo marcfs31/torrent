@@ -4,7 +4,8 @@
 
 | Problem | What to do |
 | --- | --- |
-| macOS or Windows does not let you open Fors Torrent | The installers are not signed. Follow the steps in [Install Fors Torrent](install.md). |
+| Windows does not let you open Fors Torrent | The Windows installer is not signed. Follow the steps in [Install Fors Torrent](install.md#windows). |
+| macOS does not let you open Fors Torrent | Versions before 0.12.0 are not signed. Install the [latest one](https://github.com/marcfs31/torrent/releases). |
 | `torrent` is not found in a terminal | On macOS and Windows the command needs [one more step](install.md). |
 | "Could not start the background service" | Install Fors Torrent again. |
 | "The background service did not respond" | Read the [log](#where-things-are), then restart your computer. |
