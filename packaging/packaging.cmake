@@ -78,6 +78,14 @@ qt_deploy_runtime_dependencies(
     NO_COMPILER_RUNTIME)
 ")
         install(SCRIPT ${deploy_script})
+        if(APPLE)
+            # Last, because any later change to the files would break the signature.
+            install(CODE "
+execute_process(COMMAND \"${PROJECT_SOURCE_DIR}/packaging/macos/sign.sh\"
+                        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${desktop_path}\"
+                COMMAND_ERROR_IS_FATAL ANY)
+")
+        endif()
     else()
         message(STATUS "Qt ${Qt6_VERSION} cannot be bundled. Packages need Qt 6.5 or later.")
     endif()
