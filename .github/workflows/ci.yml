@@ -132,9 +132,48 @@ jobs:
         if: matrix.checks
         run: git ls-files 'src/*.cpp' 'tests/*.cpp' | xargs -P 4 -n 1 clang-tidy -p build --quiet
 
+      # Without the secrets, the packages are built all the same, but macOS warns about them.
+      # Pull requests never get the certificate.
+      - name: Get the Apple certificate
+        if: matrix.package && runner.os == 'macOS' && github.event_name == 'push'
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then
+            echo "::notice::There is no Apple certificate, so the macOS packages are not signed."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -f pkcs12 -P "$CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -k "$keychain"
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity=$(security find-identity -v -p codesigning "$keychain" |
+            awk '/"Developer ID Application:/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERTIFICATE holds no valid Developer ID Application certificate with its key."
+            exit 1
+          fi
+          echo "TORRENT_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
       - name: Package
         if: matrix.package
         run: cd build && (cpack || (cat _CPack_Packages/*/NSIS/NSISOutput.log; exit 1))
+
+      - name: Have Apple check the macOS packages
+        if: env.TORRENT_SIGN_IDENTITY != ''
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: packaging/macos/notarize.sh build/packages/torrent-*.dmg build/packages/torrent-cli-*.tar.gz
 
       - name: Check the Linux package
         if: matrix.package && runner.os == 'Linux'
@@ -234,6 +273,11 @@ jobs:
         run: |
           hdiutil attach build/packages/torrent-*.dmg -nobrowse -mountpoint /tmp/torrent-dmg
           app="/tmp/torrent-dmg/Fors Torrent.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          if [ -n "${TORRENT_SIGN_IDENTITY:-}" ]; then
+            xcrun stapler validate build/packages/torrent-*.dmg
+            spctl --assess --type execute --verbose=2 "$app"
+          fi
           ln -s "$app/Contents/Helpers/torrent" /tmp/torrent
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent --version
           env -u DYLD_LIBRARY_PATH -u QT_PLUGIN_PATH /tmp/torrent service start
@@ -263,6 +307,13 @@ jobs:
         run: |
           mkdir /tmp/unpacked
           tar -xzf build/packages/torrent-cli-*.tar.gz -C /tmp/unpacked --strip-components 1
+          for file in /tmp/unpacked/bin/torrent{,-service} /tmp/unpacked/lib/*.framework \
+            /tmp/unpacked/plugins/tls/*.dylib; do
+            codesign --verify --strict --verbose=2 "$file"
+          done
+          if [ -n "${TORRENT_SIGN_IDENTITY:-}" ]; then
+            codesign --verify --check-notarization -R=notarized --verbose=2 /tmp/unpacked/bin/torrent{,-service}
+          fi
           export PATH="/tmp/unpacked/bin:$PATH"
           unset DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH QT_PLUGIN_PATH
           torrent --version

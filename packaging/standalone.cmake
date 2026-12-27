@@ -29,7 +29,13 @@ if(VCPKG_INSTALLED_DIR)
 endif()
 if(WIN32)
     install(PROGRAMS ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION bin ${standalone})
-elseif(NOT APPLE)
+elseif(APPLE)
+    install(CODE "
+execute_process(COMMAND \"${PROJECT_SOURCE_DIR}/packaging/macos/sign.sh\"
+                        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\"
+                COMMAND_ERROR_IS_FATAL ANY)
+" ${standalone})
+else()
     install(CODE "
 include(\"${PROJECT_SOURCE_DIR}/packaging/linux/bundle-libraries.cmake\")
 bundle_libraries(\"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\"
